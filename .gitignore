@@ -1,0 +1,13 @@
+out/
+*.class
+*.p12
+*.jks
+*.keystore
+*.idsig
+*.iso
+*.qcow2
+*.fd
+*.sock
+pass
+tpm/
+.env
