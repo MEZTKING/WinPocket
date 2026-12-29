@@ -64,6 +64,7 @@ final class Engine {
         cmd.addAll(args);
         ProcessBuilder pb=new ProcessBuilder(cmd).directory(dir).redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(file("engine.log")));
+        if(args.contains("-qmp"))pb.redirectOutput(ProcessBuilder.Redirect.PIPE);
         Map<String,String> env=pb.environment();env.remove("LD_PRELOAD");env.put("LD_LIBRARY_PATH",file("lib").getAbsolutePath());
         env.put("HOME",dir.getPath());env.put("TMPDIR",dir.getPath());env.put("XDG_CACHE_HOME",dir.getPath());
         env.put("XDG_CONFIG_HOME",dir.getPath());
@@ -80,12 +81,46 @@ final class Engine {
         }
         throw new IOException("No ISO or UDF volume detected.");
     }
+    static boolean hasLayout(File disk){
+        if(!disk.exists())return false;
+        try(RandomAccessFile r=new RandomAccessFile(disk,"r")){
+            byte[] data=new byte[4096];r.readFully(data);
+            for(byte b:data)if(b!=0)return true;
+            return false;
+        }catch(IOException e){return true;}
+    }
+    String nextMode(){
+        if(hasLayout(file("machine/system.raw")))return "start";
+        return file("windows.iso").isFile()?"install":"choose";
+    }
+    void monitor(Process guest,DvdBoot boot){
+        new Thread(()->{
+            try(BufferedReader r=new BufferedReader(new InputStreamReader(guest.getInputStream(),"UTF-8"))){
+                String line;
+                while((line=r.readLine())!=null){
+                    if(line.contains("\"RESET\"")&&line.contains("\"event\"")){
+                        boot.cancel();log("Guest reset. Automatic input stopped.");
+                    }else if(line.contains("\"QMP\"")){
+                        DvdBoot.command(guest.getOutputStream(),"{\"execute\":\"qmp_capabilities\"}");
+                        log("QEMU monitor connected");
+                        if(boot.active())new Thread(()->{
+                            try{
+                                boot.run(guest.getOutputStream());
+                                log("DVD helper stopped after "+boot.count+" key requests");
+                            }catch(Exception e){boot.cancel();}
+                        },"dvd-boot").start();
+                    }else if(!line.contains("\"return\""))log(line.substring(0,Math.min(280,line.length())));
+                }
+            }catch(IOException ignored){boot.cancel();}
+        },"qmp-reader").start();
+    }
     void boot(String mode,Runnable ready)throws Exception{
         test=mode.equals("test");
-        boolean install=mode.equals("install");
+        boolean install=mode.equals("install")||mode.equals("manual");
         if(install)validate(file("windows.iso"));
         File dir=file(test?"test":"machine");dir.mkdirs();
         File disk=new File(dir,"system.raw"),vars=new File(dir,"vars.fd"),tpm=new File(dir,"tpm");
+        boolean fresh=mode.equals("install")&&!disk.exists();
         if(!disk.exists()){
             if(!install&&!test)throw new IOException("Import the ISO and install Windows first.");
             if(!test&&base.getUsableSpace()<90*G)throw new IOException("Free 90 GiB after importing the ISO.");
@@ -99,7 +134,7 @@ final class Engine {
             if(!tpm.mkdir())throw new IOException("Cannot initialize TPM folder");
         }
         Files.deleteIfExists(file("engine.log").toPath());
-        log("WinPocket 0.4.0 / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
+        log("WinPocket 0.4.2 / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
         probe(dir,"libpc.so","QEMU runtime");
         probe(dir,"libtpm.so","TPM runtime");
         File socket=new File(dir,"tp.sock"),pass=new File(dir,"secret");
@@ -125,11 +160,18 @@ final class Engine {
                 "-drive","if=pflash,unit=1,format=raw,file=vars.fd",
                 "-chardev","socket,id=tp,path="+socket.getAbsolutePath(),"-tpmdev","emulator,id=tpm0,chardev=tp",
                 "-device","tpm-tis,tpmdev=tpm0","-drive","file=system.raw,format=raw,index=0,media=disk",
-                "-device","qemu-xhci","-device","usb-tablet","-vga","std","-nic","user,model=e1000e",
+                "-device","qemu-xhci","-device","usb-tablet","-vga","std","-netdev","user,id=lan","-device","e1000e,netdev=lan,romfile=","-device","usb-kbd",
                 "-display","none","-object","secret,id=localpass,file=secret",
-                "-vnc","127.0.0.1:"+(port-5900)+",password-secret=localpass","-monitor","stdio","-serial","none"));
-            if(install)Collections.addAll(args,"-drive","file="+file("windows.iso")+",media=cdrom,readonly=on,format=raw,index=2","-boot","once=d,menu=on");
+                "-vnc","127.0.0.1:"+(port-5900)+",password-secret=localpass","-qmp","stdio","-serial","none"));
+            if(install)Collections.addAll(args,"-drive","file="+file("windows.iso")+",media=cdrom,readonly=on,format=raw,index=2","-boot","once=d,menu=off");
+            if(fresh){
+                Collections.addAll(args,"-drive","if=none,id=answer,format=raw,readonly=on,file="+file("setup.img"),
+                    "-device","usb-storage,drive=answer,removable=on");
+                log("New disk • Windows Setup answer USB attached");
+            }
+            dvd=new DvdBoot(mode,DvdBoot.now());
             guest=start(dir,"libpc.so",args);pc=guest;
+            monitor(guest,dvd);
             boolean listening=false;
             for(int i=0;i<300&&guest.isAlive();i++){
                 try(Socket probe=new Socket()){
@@ -140,8 +182,7 @@ final class Engine {
             if(!chip.isAlive())throw failure(chip,"TPM connection");
             if(!listening||!guest.isAlive())throw failure(guest,"QEMU display");
             log("Local display listening");
-            dvd=new DvdBoot(mode,DvdBoot.now());
-            if(install)log("DVD auto-boot armed for first firmware splash");
+            if(dvd.active())log("Timed DVD keyboard enabled until manual input, setup screen, reset or deadline");
             status=test?"Firmware test • 90 seconds":"Running";
             ready.run();
             if(test&&!guest.waitFor(90,TimeUnit.SECONDS)){power();if(!guest.waitFor(5,TimeUnit.SECONDS))guest.destroy();}
@@ -159,7 +200,6 @@ final class Engine {
     void power()throws IOException{
         dvd.cancel();
         Process p=pc;if(p==null)return;
-        p.getOutputStream().write((test?"quit\n":"system_powerdown\n").getBytes("US-ASCII"));
-        p.getOutputStream().flush();
+        DvdBoot.command(p.getOutputStream(),"{\"execute\":\""+(test?"quit":"system_powerdown")+"\"}");
     }
 }

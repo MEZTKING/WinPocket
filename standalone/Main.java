@@ -27,6 +27,7 @@ public class Main extends Activity {
             v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
         });
         setContentView(root);host=root;home("");
+        if(b==null&&!vm.busy.get())updater.background();
     }
     FrameLayout host;
     LinearLayout column(){
@@ -53,7 +54,7 @@ public class Main extends Activity {
         if(vm==null)vm=new Engine(getFilesDir(),new File(getApplicationInfo().nativeLibraryDir));
         ScrollView scroll=new ScrollView(this);page=column();scroll.addView(page);host.addView(scroll);
         page.setPadding(dp(22),dp(22),dp(18),dp(32));
-        label("ON DEVICE     /     ARM64     •     0.4.0",12,MINT);
+        label("ON DEVICE     /     ARM64     •     0.4.2",12,MINT);
         label("WinPocket Local",32,Color.WHITE);
         label(status.isEmpty()?vm.status:status,16,MINT);
         label("2 cores   /   4 GiB RAM   /   "+getFilesDir().getUsableSpace()/Engine.G+" GiB free",14,0xffbbcadb);
@@ -63,21 +64,24 @@ public class Main extends Activity {
                 try{vm.power();toast("Power request sent");}catch(IOException e){toast(e.toString());}
             });
         }else if(!vm.busy.get()){
-            button(page,"Check for updates",false,updater::check);
-            boolean disk=vm.file("machine/system.raw").exists();
-            if(disk)button(page,"Start Windows",true,()->runPC("start",null));
-            label("01    Check the emulator",18,Color.WHITE);
-            label("The test uses a blank disk. Look for TianoCore or PXE. It closes after 90 seconds.",14,0xffbbcadb);
-            button(page,"Run firmware test",!disk,()->runPC("test",null));
-            label("02    Install Windows 11",18,Color.WHITE);
-            label("Download the Microsoft x64 ISO. You choose the language and licence. Leave 90 GiB free plus space for a private copy of the ISO.",14,0xffbbcadb);
-            button(page,"Microsoft ISO download",false,()->link("https://www.microsoft.com/software-download/windows11"));
-            button(page,"Choose ISO and boot",false,()->{
-                Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
-                startActivityForResult(i,11);
+            String action=vm.nextMode();
+            boolean choose=action.equals("choose"),start=action.equals("start");
+            label(start?"Your virtual disk has data. Booting from disk keeps it in place.":
+                "WinPocket checks the emulator, boots your x64 ISO and sends the DVD key. On a new disk it also supplies partition settings to Windows Setup.",14,0xffbbcadb);
+            button(page,choose?"Choose ISO and start setup":start?"Start Windows":"Continue setup",true,()->{
+                if(choose)pick();else runPC(action,null);
             });
-            if(vm.file("windows.iso").isFile())button(page,"Boot saved DVD",false,()->runPC("install",null));
-            label("DVD boot is automatic. Touch or type to take control. Install on the 80 GiB disk. Windows setup can take hours. Keep the app open and shut down inside Windows.",14,0xffbbcadb);
+            label("Keep this screen open. Windows may ask for your language, edition, licence or account. Setup can take hours.",14,0xffbbcadb);
+            label("Tools",18,Color.WHITE);
+            button(page,"Check for updates",false,updater::check);
+            if(!choose)button(page,"Choose another ISO",false,this::pick);
+            if(vm.file("windows.iso").isFile()){
+                if(start)button(page,"Boot saved DVD",false,()->runPC("install",null));
+                button(page,"Boot DVD without automation",false,()->runPC("manual",null));
+            }
+            button(page,"Run firmware test",false,()->runPC("test",null));
+            button(page,"Microsoft ISO download",false,()->link("https://www.microsoft.com/software-download/windows11"));
+            label("Use Microsoft’s x64 ISO. Allow 90 GiB free after copying it. Update checks run on launch, at most once per day.",14,0xffbbcadb);
         }
         button(page,"Diagnostics",false,()->{
             String log;
@@ -89,6 +93,10 @@ public class Main extends Activity {
         });
         label("Experimental • Clearing this app’s data or uninstalling it deletes its virtual disk. Existing Termux disks are separate.",14,0xffffbf86);
         button(page,"Source and licences",false,()->link("https://github.com/MEZTKING/WinPocket"));
+    }
+    void pick(){
+        Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE);
+        startActivityForResult(i,11);
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
@@ -131,7 +139,7 @@ public class Main extends Activity {
         new Thread(()->{
             try{
                 if(uri!=null)importMedia(uri);
-                copyAsset("map.txt");
+                copyAsset("map.txt");copyAsset("setup.img");
                 for(String f:new String[]{"OVMF_CODE_4M.ms.fd","OVMF_VARS_4M.ms.fd","vgabios-stdvga.bin","efi-e1000e.rom","kvmvapic.bin","keymaps/en-us"})copyAsset("rom/"+f);
                 vm.link();
                 vm.boot(mode,()->runOnUiThread(()->{if(!isDestroyed()&&vm.live()&&session==null)viewer(vm.password);}));
@@ -167,7 +175,7 @@ public class Main extends Activity {
         display.setKeepScreenOn(true);view.addView(display,new LinearLayout.LayoutParams(-1,0,1));
         HorizontalScrollView bar=new HorizontalScrollView(this);LinearLayout keys=new LinearLayout(this);
         bar.addView(keys);view.addView(bar,new LinearLayout.LayoutParams(-1,-2));
-        button(keys,"Type",true,this::type);
+        button(keys,"Type",true,()->{vm.dvd.cancel();type();});
         String[] names={"Space","Enter","Esc","Tab","⌫","↑","↓","←","→","Win"};
         int[] codes={32,0xff0d,0xff1b,0xff09,0xff08,0xff52,0xff54,0xff51,0xff53,0xffeb};
         for(int i=0;i<codes.length;i++){int k=codes[i];button(keys,names[i],false,()->tap(k));}
@@ -183,14 +191,11 @@ public class Main extends Activity {
             send(r->r.pointer(x,y,mask));return true;
         });
         DvdBoot dvd=vm.dvd;
-        Rfb client=new Rfb(vm.port);session=client;toast("Opening local display");
+        Rfb client=new Rfb(vm.port);session=client;toast(dvd.active()?"Automatic DVD boot • Touch to take over":"Opening local display");
         new Thread(()->{
             try(Rfb r=client){
                 r.run(pass,(w,h,pixels)->{
-                    if(dvd.frame(w,h,pixels,DvdBoot.now())){
-                        new Thread(()->dvd.run(r),"dvd-boot").start();
-                        runOnUiThread(()->{if(session==client)toast("Booting DVD automatically");});
-                    }
+                    dvd.frame(w,h,pixels,DvdBoot.now());
                     CountDownLatch done=new CountDownLatch(1);
                     runOnUiThread(()->{
                         try{

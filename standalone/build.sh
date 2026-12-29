@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 : "${ANDROID_JAR:?Set ANDROID_JAR to the Android 32 platform android.jar}"
 mkdir -p out
+python3 setup.py
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
 javac -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$temp" Rfb.java Main.java Engine.java DvdBoot.java UpdateInfo.java UpdateFile.java Updater.java

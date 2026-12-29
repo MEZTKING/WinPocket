@@ -42,8 +42,7 @@ final class Updater {
     PackageInfo installed()throws Exception{
         return a.getPackageManager().getPackageInfo(a.getPackageName(),PackageManager.GET_SIGNING_CERTIFICATES);
     }
-    void check(){
-        task("Checking for updates",d->{
+    UpdateInfo latest()throws Exception{
             HttpURLConnection c=open(UpdateInfo.BASE+"update.txt");
             UpdateInfo info;
             try(InputStream in=c.getInputStream()){
@@ -54,6 +53,32 @@ final class Updater {
                 }
                 info=new UpdateInfo(data.toString("US-ASCII"));
             }finally{c.disconnect();}
+            return info;
+    }
+    void background(){
+        SharedPreferences prefs=a.getSharedPreferences("updates",0);
+        long now=System.currentTimeMillis();
+        long elapsed=now-prefs.getLong("checked",0);
+        if(elapsed>=0&&elapsed<86400000L)return;
+        new Thread(()->{
+            try{
+                UpdateInfo info=latest();
+                if(info.code<=installed().getLongVersionCode()){
+                    prefs.edit().putLong("checked",now).apply();return;
+                }
+                a.runOnUiThread(()->{
+                    if(a.isDestroyed()||a.isFinishing()||Main.vm.busy.get()||!a.hasWindowFocus())return;
+                    prefs.edit().putLong("checked",now).apply();
+                    new AlertDialog.Builder(a).setTitle("WinPocket "+info.name+" available")
+                        .setMessage("Download and verify the update from GitHub?")
+                        .setPositiveButton("Download",(d,i)->download(info)).setNegativeButton("Later",null).show();
+                });
+            }catch(Exception ignored){/* Offline startup stays available. */}
+        },"update-check").start();
+    }
+    void check(){
+        task("Checking for updates",d->{
+            UpdateInfo info=latest();
             PackageInfo app=installed();
             if(info.code<=app.getLongVersionCode())return ()->a.toast("WinPocket "+app.versionName+" is up to date");
             return ()->new AlertDialog.Builder(a).setTitle("WinPocket "+info.name)
