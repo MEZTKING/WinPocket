@@ -52,7 +52,7 @@ public class Main extends Activity {
         if(vm==null)vm=new Engine(getFilesDir(),new File(getApplicationInfo().nativeLibraryDir));
         ScrollView scroll=new ScrollView(this);page=column();scroll.addView(page);host.addView(scroll);
         page.setPadding(dp(22),dp(22),dp(18),dp(32));
-        label("ON DEVICE     /     ARM64     •     0.3.2",12,MINT);
+        label("ON DEVICE     /     ARM64     •     0.3.3",12,MINT);
         label("WinPocket Local",32,Color.WHITE);
         label(status.isEmpty()?vm.status:status,16,MINT);
         label("2 cores   /   4 GiB RAM   /   "+getFilesDir().getUsableSpace()/Engine.G+" GiB free",14,0xffbbcadb);
@@ -75,7 +75,7 @@ public class Main extends Activity {
                 startActivityForResult(i,11);
             });
             if(vm.file("windows.iso").isFile())button(page,"Boot saved DVD",false,()->runPC("install",null));
-            label("Press Space when the DVD asks. Install on the 80 GiB disk. Windows setup can take hours. Keep the app open and shut down inside Windows.",14,0xffbbcadb);
+            label("DVD boot is automatic. Touch or type to take control. Install on the 80 GiB disk. Windows setup can take hours. Keep the app open and shut down inside Windows.",14,0xffbbcadb);
         }
         button(page,"Diagnostics",false,()->{
             String log;
@@ -144,6 +144,7 @@ public class Main extends Activity {
     }
     interface Send{void send(Rfb r)throws IOException;}
     void send(Send action){
+        vm.dvd.cancel();
         Rfb r=session;if(r==null||frame==null)return;
         input.execute(()->{try{action.send(r);}catch(IOException ignored){}});
     }
@@ -178,10 +179,15 @@ public class Main extends Activity {
             int mask=e.getActionMasked()==MotionEvent.ACTION_UP||e.getActionMasked()==MotionEvent.ACTION_CANCEL?0:1;
             send(r->r.pointer(x,y,mask));return true;
         });
+        DvdBoot dvd=vm.dvd;
         Rfb client=new Rfb(vm.port);session=client;toast("Opening local display");
         new Thread(()->{
             try(Rfb r=client){
                 r.run(pass,(w,h,pixels)->{
+                    if(dvd.frame(w,h,pixels,DvdBoot.now())){
+                        new Thread(()->dvd.run(r),"dvd-boot").start();
+                        runOnUiThread(()->{if(session==client)toast("Booting DVD automatically");});
+                    }
                     CountDownLatch done=new CountDownLatch(1);
                     runOnUiThread(()->{
                         try{

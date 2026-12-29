@@ -12,6 +12,7 @@ final class Engine {
     final File base,nativeDir;
     final AtomicBoolean busy=new AtomicBoolean();
     volatile Process pc;
+    volatile DvdBoot dvd=new DvdBoot("",0);
     volatile String password;
     volatile int port;
     volatile boolean test;
@@ -98,7 +99,7 @@ final class Engine {
             if(!tpm.mkdir())throw new IOException("Cannot initialize TPM folder");
         }
         Files.deleteIfExists(file("engine.log").toPath());
-        log("WinPocket 0.3.2 / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
+        log("WinPocket 0.3.3 / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
         probe(dir,"libpc.so","QEMU runtime");
         probe(dir,"libtpm.so","TPM runtime");
         File socket=new File(dir,"tp.sock"),pass=new File(dir,"secret");
@@ -139,6 +140,8 @@ final class Engine {
             if(!chip.isAlive())throw failure(chip,"TPM connection");
             if(!listening||!guest.isAlive())throw failure(guest,"QEMU display");
             log("Local display listening");
+            dvd=new DvdBoot(mode,DvdBoot.now());
+            if(install)log("DVD auto-boot armed for first firmware splash");
             status=test?"Firmware test • 90 seconds":"Running";
             ready.run();
             if(test&&!guest.waitFor(90,TimeUnit.SECONDS)){power();if(!guest.waitFor(5,TimeUnit.SECONDS))guest.destroy();}
@@ -147,12 +150,14 @@ final class Engine {
             if(exit!=0)throw new IOException("PC exited with code "+reason(exit));
             status=test?"Test ended. A TianoCore or PXE screen means firmware started.":"PC stopped";
         }finally{
+            dvd.cancel();
             if(guest!=null&&guest.isAlive())guest.destroy();
             if(chip!=null&&chip.isAlive())chip.destroy();
             pc=null;pass.delete();socket.delete();
         }
     }
     void power()throws IOException{
+        dvd.cancel();
         Process p=pc;if(p==null)return;
         p.getOutputStream().write((test?"quit\n":"system_powerdown\n").getBytes("US-ASCII"));
         p.getOutputStream().flush();

@@ -1,4 +1,4 @@
-# WinPocket 0.3.2 • Android build
+# WinPocket 0.3.3 • Android build
 
 Use Linux with JDK 21, Python 3, curl, dpkg-deb, readelf, zip, Android SDK platform 32 and Android build tools providing aapt, d8, zipalign and apksigner. Work from this directory.
 
