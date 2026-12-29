@@ -47,12 +47,13 @@ public class Main extends Activity {
     void link(String url){try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(Exception e){toast(url);}}
     void toast(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
     static Engine vm;
+    final Updater updater=new Updater(this);
     void home(String status){
         disconnect();host.removeAllViews();
         if(vm==null)vm=new Engine(getFilesDir(),new File(getApplicationInfo().nativeLibraryDir));
         ScrollView scroll=new ScrollView(this);page=column();scroll.addView(page);host.addView(scroll);
         page.setPadding(dp(22),dp(22),dp(18),dp(32));
-        label("ON DEVICE     /     ARM64     •     0.3.3",12,MINT);
+        label("ON DEVICE     /     ARM64     •     0.4.0",12,MINT);
         label("WinPocket Local",32,Color.WHITE);
         label(status.isEmpty()?vm.status:status,16,MINT);
         label("2 cores   /   4 GiB RAM   /   "+getFilesDir().getUsableSpace()/Engine.G+" GiB free",14,0xffbbcadb);
@@ -62,6 +63,7 @@ public class Main extends Activity {
                 try{vm.power();toast("Power request sent");}catch(IOException e){toast(e.toString());}
             });
         }else if(!vm.busy.get()){
+            button(page,"Check for updates",false,updater::check);
             boolean disk=vm.file("machine/system.raw").exists();
             if(disk)button(page,"Start Windows",true,()->runPC("start",null));
             label("01    Check the emulator",18,Color.WHITE);
@@ -90,6 +92,7 @@ public class Main extends Activity {
     }
     protected void onActivityResult(int request,int result,Intent data){
         super.onActivityResult(request,result,data);
+        if(request==42)updater.resumeInstall();
         if(request==11&&result==RESULT_OK&&data!=null&&data.getData()!=null)runPC("install",data.getData());
     }
     void copyAsset(String name)throws IOException{

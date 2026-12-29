@@ -99,7 +99,7 @@ final class Engine {
             if(!tpm.mkdir())throw new IOException("Cannot initialize TPM folder");
         }
         Files.deleteIfExists(file("engine.log").toPath());
-        log("WinPocket 0.3.3 / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
+        log("WinPocket 0.4.0 / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
         probe(dir,"libpc.so","QEMU runtime");
         probe(dir,"libtpm.so","TPM runtime");
         File socket=new File(dir,"tp.sock"),pass=new File(dir,"secret");

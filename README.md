@@ -1,12 +1,20 @@
-# WinPocket Local 0.3.3
+# WinPocket Local 0.4.0
 
-[Download the standalone ARM64 APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-0.3.3.apk) · [SHA-256](SHA256SUMS) · [Source and build](standalone/) · [Corresponding third-party source archives](standalone/SOURCES.md)
+[Download the standalone ARM64 APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-0.4.0.apk) · [SHA-256](SHA256SUMS) · [Source and build](standalone/) · [Corresponding third-party source archives](standalone/SOURCES.md)
 
 An experimental on-device x64 PC for Android 10 or later on ARM64. The APK contains QEMU, UEFI firmware, a software TPM and a touchscreen viewer. Your computer can stay off. No Termux, shell commands, root, separate viewer or display password are required. The VM has its own new disk. Microsoft Windows, a licence and your existing desktop files are not included.
 
+## In-app updates from 0.4.0
+
+Install 0.4.0 manually once. It has separate storage from the 0.3 previews. Keep the original ISO and select it once in the new app. Previous disks stay with their respective apps.
+
+Shut down the virtual machine and tap **Check for updates**. Confirm the download if a newer build is available. Android may ask you to allow WinPocket to install apps. Return to WinPocket and confirm the update. Keep the app installed to retain your virtual disk. You can turn the permission off afterwards. Update checks are manual and send no VM files to GitHub.
+
+The release and a local higher-version test APK shared a signing certificate. Host checks covered checksums, truncation, version checks and mismatches. Android installation and permission prompts still need device verification. The DVD helper is unchanged from 0.3.3 and can still miss the Windows prompt.
+
 ## First boot
 
-1. Install **WinPocket 0.3.3**. It coexists with the [older Termux edition](TERMUX.md) and uses separate storage. Let any old test finish first.
+1. Install **WinPocket 0.4.0**. It coexists with the [older Termux edition](TERMUX.md) and uses separate storage. Let any old test finish first.
 2. Tap **Run firmware test**. The app should open the display automatically. TianoCore, a missing hard disk boot entry and PXE are expected on the empty test disk. The test stops after 90 seconds. If no firmware screen appears, open **Diagnostics** before proceeding.
 3. Download Microsoft's [Windows 11 x64 ISO](https://www.microsoft.com/software-download/windows11). Verify it using Microsoft's checksum. Save it anywhere accessible to Android's file picker. Keep at least 90 GiB free after the app copies the ISO.
 4. Tap **Choose ISO and boot**. The app checks for optical media, copies the ISO, creates a sparse 80 GiB disk and launches the VM. It cannot verify edition, CPU architecture or authenticity from the optical header. Leave the viewer open and untouched. The first TianoCore splash triggers automatic Space presses for up to 20 seconds. Manual input cancels them. Use **Boot saved DVD** to retry without copying it again.
