@@ -13,7 +13,7 @@ def fetch(line):
         raise ValueError(f'Checksum failed for {dst}')
     return dst
 with cf.ThreadPoolExecutor(5) as pool:
-    paths=list(pool.map(fetch,Path(mode+'.lock').read_text().splitlines() + (Path('notices.lock').read_text().splitlines() if mode=='binary' else [])))
+    paths=list(pool.map(fetch,Path(mode+'.lock').read_text().splitlines() + (Path('notices.lock').read_text().splitlines()+Path('android.lock').read_text().splitlines() if mode=='binary' else [])))
 if mode=='binary':
     for path in paths:
         subprocess.run(['dpkg-deb','-x',path,'cache/root'],check=True)

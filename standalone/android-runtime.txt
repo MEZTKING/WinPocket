@@ -1,0 +1,6 @@
+GNU C Library 2.44, Free Software Foundation and contributors.
+Unmodified AArch64 loader, libc and libm from the Termux Pacman glibc package. No Termux app is used.
+Sources and build patches
+https://ftp.gnu.org/gnu/libc/glibc-2.44.tar.xz
+https://github.com/termux-pacman/glibc-packages/tree/c2b00b9e5c58d87f548b1793149d389f48bf9bc5/gpkg/glibc
+See accompanying GNU licence texts. Replaceable at build time through pack.py.

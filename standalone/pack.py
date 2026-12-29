@@ -38,3 +38,14 @@ for line in Path('binary.lock').read_text().splitlines():
     shutil.copyfile(notice,assets/'notices'/(pkg+'.txt'))
 for name in ['binary.lock','source.lock','components.json']:
     shutil.copyfile(name,assets/name)
+android='data/data/com.termux/files/usr/glibc/lib/'
+for name in ['ld-linux-aarch64.so.1','libc.so.6','libm.so.6']:
+    alias=aliases[name]
+    del files['usr/lib/aarch64-linux-gnu/'+name]
+    copy(root/android/name,dest/alias)
+    (dest/alias).chmod(0o755)
+Path('components.json').write_text(json.dumps(files,indent=2)+'\n')
+for name in ['android.lock','components.json','android-runtime.txt']:
+    shutil.copyfile(name,assets/name)
+for name in ['LGPL-2.1','LGPL-3','GPL-3']:
+    shutil.copyfile(Path('/usr/share/common-licenses')/name,assets/'notices'/(name+'.txt'))

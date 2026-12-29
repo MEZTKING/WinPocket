@@ -15,7 +15,7 @@ The app starts the packaged ARM64 ELF loader from the installed native library d
 
 ## Dependencies and source
 
-The APK includes unmodified Debian ARM64 programs, libraries and firmware under their respective licences. See assets/notices inside the APK for individual copyright notices, [file mapping](components.json), [binary packages](binary.lock) and [additional notice packages](notices.lock). The two extra packages supply copyright texts referenced by symlinks. The build downloads and checks each package against the locked SHA-256. Package hashes were taken from Debian trixie metadata checked against its signed InRelease.
+The APK includes Android-compatible glibc 2.44 from the [locked runtime package](android.lock) and unmodified Debian ARM64 programs, libraries and firmware under their respective licences. See assets/notices inside the APK for individual copyright notices, [file mapping](components.json), [binary packages](binary.lock) and [additional notice packages](notices.lock). The two extra packages supply copyright texts referenced by symlinks. The build downloads and checks each package against the locked SHA-256. Package hashes were taken from Debian trixie metadata checked against its signed InRelease.
 
 [Corresponding sources](source.lock) lists the Debian source descriptions, upstream archives and packaging patches with download URLs and SHA-256 hashes. Download them with the following command.
 
@@ -28,3 +28,7 @@ Use dpkg-source -x on a downloaded .dsc in cache/source, then follow that source
 ## Test boundaries
 
 test.sh runs host-side Java tests and checks the signed APK contents when available. Smoke.java is a separate manual RFB client test. Give it a test QEMU VNC listener on loopback port 5907 and its eight-character test password on stdin. The client sends a pointer move and Space, so use a disposable VM. Android launch, TPM connectivity and Windows Setup require a separate device test.
+
+### Runtime change in 0.3.1
+
+The loader, libc and libm are replaced at packaging time with the unmodified files identified in [android-runtime.txt](android-runtime.txt). See that file for the build patches and source archive. The Android package paths in components.json refer to the extracted build inputs. The APK uses its own native library directory on the device. Build on Debian with the base-files common licence texts available. No Termux installation on the phone is required.

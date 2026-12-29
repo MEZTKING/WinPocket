@@ -7,6 +7,9 @@ final class EngineTest {
         Engine e=new Engine(root,new File(args[0]));
         Files.copy(Paths.get("assets/map.txt"),e.file("map.txt").toPath());
         e.link();e.link();
+        if(!Engine.reason(159).contains("system call"))throw new AssertionError("Missing signal details");
+        Process failed=new ProcessBuilder("sh","-c","exit 127").start();failed.waitFor();
+        if(!e.failure(failed,"TPM runtime").getMessage().contains("127")||e.file("engine.log").length()==0)throw new AssertionError("Silent exit");
         for(String line:Files.readAllLines(e.file("map.txt").toPath()))
             if(!e.file("lib/"+line.split(" ")[0]).isFile())throw new AssertionError(line);
         File f=e.file("windows.iso");

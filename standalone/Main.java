@@ -52,7 +52,7 @@ public class Main extends Activity {
         if(vm==null)vm=new Engine(getFilesDir(),new File(getApplicationInfo().nativeLibraryDir));
         ScrollView scroll=new ScrollView(this);page=column();scroll.addView(page);host.addView(scroll);
         page.setPadding(dp(22),dp(22),dp(18),dp(32));
-        label("ON DEVICE     /     ARM64     •     0.3",12,MINT);
+        label("ON DEVICE     /     ARM64     •     0.3.1",12,MINT);
         label("WinPocket Local",32,Color.WHITE);
         label(status.isEmpty()?vm.status:status,16,MINT);
         label("2 cores   /   4 GiB RAM   /   "+getFilesDir().getUsableSpace()/Engine.G+" GiB free",14,0xffbbcadb);
@@ -77,10 +77,10 @@ public class Main extends Activity {
             if(vm.file("windows.iso").isFile())button(page,"Boot saved DVD",false,()->runPC("install",null));
             label("Press Space when the DVD asks. Install on the 80 GiB disk. Windows setup can take hours. Keep the app open and shut down inside Windows.",14,0xffbbcadb);
         }
-        button(page,"Read startup log",false,()->{
+        button(page,"Diagnostics",false,()->{
             String log;
             try(RandomAccessFile r=new RandomAccessFile(vm.file("engine.log"),"r")){
-                int n=(int)Math.min(r.length(),3500);r.seek(r.length()-n);
+                int n=(int)Math.min(r.length(),2200);r.seek(r.length()-n);
                 byte[] buf=new byte[n];r.readFully(buf);log=new String(buf,"UTF-8");
             }catch(Exception e){log="No emulator log yet.";}
             new AlertDialog.Builder(this).setTitle("Local diagnostics").setMessage(vm.status+"\n"+log).setPositiveButton("Close",null).show();
@@ -132,7 +132,7 @@ public class Main extends Activity {
                 for(String f:new String[]{"OVMF_CODE_4M.ms.fd","OVMF_VARS_4M.ms.fd","vgabios-stdvga.bin","efi-e1000e.rom","kvmvapic.bin","keymaps/en-us"})copyAsset("rom/"+f);
                 vm.link();
                 vm.boot(mode,()->runOnUiThread(()->{if(!isDestroyed()&&vm.live()&&session==null)viewer(vm.password);}));
-            }catch(Exception e){vm.status=e.toString()+" • Check startup log";}
+            }catch(Exception e){vm.status=e.toString()+" • Open diagnostics";}
             finally{
                 vm.busy.set(false);
                 runOnUiThread(()->{if(!isDestroyed()){

@@ -146,3 +146,4 @@ b85e26b15538987c6aca0cccc7c96893111d2923e8f94f9ffb76d3e65d2528a9  https://deb.de
 4e99de80447700cf16ecf8ed3e77fabb39f085a5fffc66713466ccf07397cc04  https://deb.debian.org/debian/pool/main/z/zlib/zlib_1.3.dfsg+really1.3.1-1+deb13u1.debian.tar.xz
 7954224611bd043d62c094abf81cefcf9d97276479fc495767fcbc92cc6552f2  https://deb.debian.org/debian/pool/main/z/zlib/zlib_1.3.dfsg+really1.3.1-1+deb13u1.dsc
 60dd315c07f616887caa029408308a018ace66e3d142726a97db164b3b8f69fb  https://deb.debian.org/debian/pool/main/z/zlib/zlib_1.3.dfsg+really1.3.1.orig.tar.gz
+37f600f2bef3c5e8300147059568b2a2e40a7ad6ccc65ce942556d49429cc667  https://ftp.gnu.org/gnu/libc/glibc-2.44.tar.xz

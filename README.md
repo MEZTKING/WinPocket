@@ -1,13 +1,13 @@
-# WinPocket Local 0.3.0
+# WinPocket Local 0.3.1
 
-[Download the standalone ARM64 APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-Local-0.3.0.apk) · [SHA-256](SHA256SUMS) · [Source and build](standalone/) · [Corresponding third-party source archives](standalone/source.lock)
+[Download the standalone ARM64 APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-0.3.1.apk) · [SHA-256](SHA256SUMS) · [Source and build](standalone/) · [Corresponding third-party source archives](standalone/source.lock)
 
 An experimental on-device x64 PC for Android 10 or later on ARM64. The APK contains QEMU, UEFI firmware, a software TPM and a touchscreen viewer. Your computer can stay off. No Termux, shell commands, root, separate viewer or display password are required. The VM has its own new disk. Microsoft Windows, a licence and your existing desktop files are not included.
 
 ## First boot
 
-1. Install **WinPocket Local**. It coexists with the [older Termux edition](TERMUX.md) and uses separate storage. Let any old test finish first.
-2. Tap **Run firmware test**. The app should open the display automatically. TianoCore, a missing hard disk boot entry and PXE are expected on the empty test disk. The test stops after 90 seconds. If no firmware screen appears, open **Read startup log** before proceeding.
+1. Install **WinPocket 0.3.1**. It coexists with the [older Termux edition](TERMUX.md) and uses separate storage. Let any old test finish first.
+2. Tap **Run firmware test**. The app should open the display automatically. TianoCore, a missing hard disk boot entry and PXE are expected on the empty test disk. The test stops after 90 seconds. If no firmware screen appears, open **Diagnostics** before proceeding.
 3. Download Microsoft's [Windows 11 x64 ISO](https://www.microsoft.com/software-download/windows11). Verify it using Microsoft's checksum. Save it anywhere accessible to Android's file picker. Keep at least 90 GiB free after the app copies the ISO.
 4. Tap **Choose ISO and boot**. The app checks for optical media, copies the ISO, creates a sparse 80 GiB disk and launches the VM. It cannot verify edition, CPU architecture or authenticity from the optical header. Press **Space** at the first DVD prompt. Use **Boot saved DVD** to retry without copying it again.
 5. Complete Windows Setup on the virtual disk and supply your own licence. Use landscape and scroll the keyboard toolbar sideways. **Type** sends printable US keyboard characters. Let Windows handle its reboots. After a normal Windows shutdown use **Start Windows**.
@@ -23,3 +23,7 @@ Keep the app in the foreground. Disconnecting leaves the VM running. Use **Show 
 ## Testing
 
 The APK signature and all packaged libraries and assets were checked. The ARM64 runtime extracted from the APK ran under Linux user-mode emulation, reached UEFI/PXE and accepted an authenticated viewer connection and input. Media validation, missing-disk handling and library mapping were tested separately. The test host denied Unix sockets, so the firmware smoke test omitted the TPM. Neither a complete standalone Android run nor a Windows 11 installation was verified. The older Termux edition reached UEFI on an OPPO Find X9 Pro.
+
+## 0.3.1 startup compatibility preview
+
+Version 0.3.0 could report a silent TPM startup failure. This build bundles an Android-compatible GNU loader, libc and libm and checks QEMU and swtpm separately. It logs progress, timeout and process exit details, and uses an absolute app-private TPM socket path. It still requires a functioning TPM for both the test and Windows. The new app ID allows side-by-side testing without removing the old app. It has a separate disk. If the test stops, open **Diagnostics** and note the last stage and exit code. This build has not yet been confirmed on an Android phone.

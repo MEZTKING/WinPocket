@@ -29,6 +29,33 @@ final class Engine {
             Files.deleteIfExists(dest);Files.createSymbolicLink(dest,target);
         }
     }
+    void log(String message)throws IOException{
+        try(FileOutputStream out=new FileOutputStream(file("engine.log"),true)){
+            out.write((message+"\n").getBytes("UTF-8"));
+        }
+    }
+    static String reason(int code){
+        switch(code){
+            case 159:return "159 (possible unsupported system call)";
+            case 139:return "139 (possible memory fault)";
+            case 132:return "132 (possible unsupported instruction)";
+            case 137:return "137 (process killed)";
+            case 126:case 127:return code+" (check runtime loading)";
+            default:return Integer.toString(code);
+        }
+    }
+    IOException failure(Process proc,String step)throws IOException{
+        String detail=step+(proc.isAlive()?" timed out":" exited with "+reason(proc.exitValue()));
+        log(detail);
+        return new IOException(detail);
+    }
+    void probe(File dir,String binary,String stage)throws Exception{
+        log(stage+" check");
+        Process p=start(dir,binary,Arrays.asList("--version"));
+        try{
+            if(!p.waitFor(12,TimeUnit.SECONDS)||p.exitValue()!=0)throw failure(p,stage);
+        }finally{if(p.isAlive())p.destroy();}
+    }
     Process start(File dir,String binary,List<String> args)throws Exception{
         List<String> cmd=new ArrayList<>(Arrays.asList(new File(nativeDir,"libloader.so").getPath(),
             "--library-path",file("lib").getPath(),new File(nativeDir,binary).getPath()));
@@ -37,7 +64,9 @@ final class Engine {
             .redirectOutput(ProcessBuilder.Redirect.appendTo(file("engine.log")));
         Map<String,String> env=pb.environment();env.remove("LD_PRELOAD");env.remove("LD_LIBRARY_PATH");
         env.put("HOME",dir.getPath());env.put("TMPDIR",dir.getPath());env.put("XDG_CACHE_HOME",dir.getPath());
-        return pb.start();
+        env.put("GLIBC_TUNABLES","glibc.pthread.rseq=0");
+        env.put("LC_ALL","C");
+        try{return pb.start();}catch(IOException e){log(binary+" launch error "+e);throw e;}
     }
     static void validate(File iso)throws IOException{
         if(iso.length()<3*G||iso.length()>12*G)throw new IOException("Select the complete Windows 11 x64 ISO (3–12 GiB).");
@@ -68,7 +97,10 @@ final class Engine {
             if(!tpm.mkdir())throw new IOException("Cannot initialize TPM folder");
         }
         Files.deleteIfExists(file("engine.log").toPath());
-        File socket=new File(dir,"control.sock"),pass=new File(dir,"secret");
+        log("WinPocket 0.3.1 / "+mode+" / "+System.getProperty("os.arch"));
+        probe(dir,"libpc.so","QEMU runtime");
+        probe(dir,"libtpm.so","TPM runtime");
+        File socket=new File(dir,"tp.sock"),pass=new File(dir,"secret");
         Files.deleteIfExists(socket.toPath());
         byte[] random=new byte[6];new SecureRandom().nextBytes(random);
         password=Base64.getEncoder().encodeToString(random);
@@ -77,16 +109,18 @@ final class Engine {
         Process chip=null,guest=null;
         try{
             status="Starting virtual TPM";
-            chip=start(dir,"libtpm.so",Arrays.asList("socket","--tpm2","--tpmstate","dir=tpm","--ctrl","type=unixio,path=control.sock"));
-            for(int i=0;i<150&&!socket.exists()&&chip.isAlive();i++)Thread.sleep(50);
-            if(!socket.exists()||!chip.isAlive())throw new IOException("TPM startup failed");
+            log("Opening private TPM socket");
+            chip=start(dir,"libtpm.so",Arrays.asList("socket","--tpm2","--tpmstate","dir="+tpm.getAbsolutePath(),"--ctrl","type=unixio,path="+socket.getAbsolutePath()));
+            for(int i=0;i<300&&!socket.exists()&&chip.isAlive();i++)Thread.sleep(50);
+            if(!socket.exists()||!chip.isAlive())throw failure(chip,"TPM service");
+            log("Socket created. Starting QEMU");
             status="Starting local PC";
             List<String> args=new ArrayList<>(Arrays.asList("-L",file("rom").getPath(),"-machine","q35,smm=on",
                 "-accel","tcg,thread=multi","-cpu","max","-smp","2,cores=2","-m","4096",
                 "-global","driver=cfi.pflash01,property=secure,value=on",
                 "-drive","if=pflash,unit=0,format=raw,readonly=on,file="+file("rom/OVMF_CODE_4M.ms.fd"),
                 "-drive","if=pflash,unit=1,format=raw,file=vars.fd",
-                "-chardev","socket,id=tp,path=control.sock","-tpmdev","emulator,id=tpm0,chardev=tp",
+                "-chardev","socket,id=tp,path="+socket.getAbsolutePath(),"-tpmdev","emulator,id=tpm0,chardev=tp",
                 "-device","tpm-tis,tpmdev=tpm0","-drive","file=system.raw,format=raw,index=0,media=disk",
                 "-device","qemu-xhci","-device","usb-tablet","-vga","std","-nic","user,model=e1000e",
                 "-display","none","-object","secret,id=localpass,file=secret",
@@ -100,12 +134,15 @@ final class Engine {
                     listening=true;break;
                 }catch(IOException ignored){Thread.sleep(100);}
             }
-            if(!listening||!guest.isAlive())throw new IOException("PC did not open its display");
+            if(!chip.isAlive())throw failure(chip,"TPM connection");
+            if(!listening||!guest.isAlive())throw failure(guest,"QEMU display");
+            log("Local display listening");
             status=test?"Firmware test • 90 seconds":"Running";
             ready.run();
-            if(test&&!guest.waitFor(90,TimeUnit.SECONDS))guest.destroy();
+            if(test&&!guest.waitFor(90,TimeUnit.SECONDS)){power();if(!guest.waitFor(5,TimeUnit.SECONDS))guest.destroy();}
             int exit=guest.waitFor();
-            if(exit!=0&&!test)throw new IOException("PC exited with code "+exit);
+            log("QEMU exit "+reason(exit));
+            if(exit!=0)throw new IOException("PC exited with code "+reason(exit));
             status=test?"Test ended. A TianoCore or PXE screen means firmware started.":"PC stopped";
         }finally{
             if(guest!=null&&guest.isAlive())guest.destroy();
