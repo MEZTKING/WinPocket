@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-javac -d "$tmp" Engine.java DvdBoot.java UpdateInfo.java UpdateTest.java EngineTest.java Rfb.java Smoke.java
+javac -d "$tmp" Engine.java DvdBoot.java DesktopInput.java UpdateInfo.java UpdateTest.java EngineTest.java Rfb.java Smoke.java
 java -cp "$tmp" io.meztking.winpocket.EngineTest "$PWD/native/lib/arm64-v8a"
 java -cp "$tmp" io.meztking.winpocket.UpdateTest
 if [[ -f out/WinPocket.apk ]]; then

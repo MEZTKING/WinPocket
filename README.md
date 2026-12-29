@@ -1,8 +1,21 @@
-# WinPocket Local 0.4.2
+# WinPocket Local 0.5.1
 
-[Download the standalone ARM64 APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-0.4.2.apk) · [SHA-256](SHA256SUMS) · [Source and build](standalone/) · [Corresponding third-party source archives](standalone/SOURCES.md)
+[Download the standalone ARM64 APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-0.5.1.apk) · [SHA-256](SHA256SUMS) · [Source and build](standalone/) · [Corresponding third-party source archives](standalone/SOURCES.md)
 
 An experimental on-device x64 PC for Android 10 or later on ARM64. The APK contains QEMU, UEFI firmware, a software TPM and a touchscreen viewer. Your computer can stay off. No Termux, shell commands, root, separate viewer or display password are required. The VM has its own new disk. Microsoft Windows, a licence and your existing desktop files are not included.
+ 
+## Desktop side panel
+
+Tap the right edge menu while viewing the PC. You can send Windows Start, Ctrl Alt Del or a shutdown request, disconnect just the viewer, hide the keyboard strip, rotate the screen or adjust brightness. Android shortcuts open Wi-Fi, sound, Bluetooth or Developer options. Leaving the viewer can put WinPocket in the background. Android may reclaim its memory. Keep the app visible during Windows Setup.
+
+Use the Windows Start menu for normal shutdown. The panel power request simulates the PC power button. Windows Setup may ignore it. Force restart and force off are separate recovery controls for a frozen PC. They may cause data loss. Confirmations are required.
+
+## USB desktop in 0.5.1
+
+[Download Windows companion](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-USB-Windows.zip) · [Pairing and removal guide](desktop/)
+
+Shut down the guest before updating the phone app. Use Check for updates in 0.4.x or install the APK in place. The companion can mirror the current session on older builds. Version 0.5.1 adds physical keyboard and mouse forwarding. The watcher can launch at PC sign-in and mirrors only the paired USB serial. The entire phone display is visible.
+
 
 ## Automatic setup in 0.4.2
 
