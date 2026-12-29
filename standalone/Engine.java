@@ -53,18 +53,19 @@ final class Engine {
         log(stage+" check");
         Process p=start(dir,binary,Arrays.asList("--version"));
         try{
-            if(!p.waitFor(12,TimeUnit.SECONDS)||p.exitValue()!=0)throw failure(p,stage);
+            if(!p.waitFor(20,TimeUnit.SECONDS)||p.exitValue()!=0)throw failure(p,stage);
         }finally{if(p.isAlive())p.destroy();}
     }
     Process start(File dir,String binary,List<String> args)throws Exception{
-        List<String> cmd=new ArrayList<>(Arrays.asList(new File(nativeDir,"libloader.so").getPath(),
-            "--library-path",file("lib").getPath(),new File(nativeDir,binary).getPath()));
+        // The packaged Android PIE declares /system/bin/linker64 as its interpreter.
+        List<String> cmd=new ArrayList<>();
+        cmd.add(new File(nativeDir,binary).getAbsolutePath());
         cmd.addAll(args);
         ProcessBuilder pb=new ProcessBuilder(cmd).directory(dir).redirectErrorStream(true)
             .redirectOutput(ProcessBuilder.Redirect.appendTo(file("engine.log")));
-        Map<String,String> env=pb.environment();env.remove("LD_PRELOAD");env.remove("LD_LIBRARY_PATH");
+        Map<String,String> env=pb.environment();env.remove("LD_PRELOAD");env.put("LD_LIBRARY_PATH",file("lib").getAbsolutePath());
         env.put("HOME",dir.getPath());env.put("TMPDIR",dir.getPath());env.put("XDG_CACHE_HOME",dir.getPath());
-        env.put("GLIBC_TUNABLES","glibc.pthread.rseq=0");
+        env.put("XDG_CONFIG_HOME",dir.getPath());
         env.put("LC_ALL","C");
         try{return pb.start();}catch(IOException e){log(binary+" launch error "+e);throw e;}
     }
@@ -97,7 +98,7 @@ final class Engine {
             if(!tpm.mkdir())throw new IOException("Cannot initialize TPM folder");
         }
         Files.deleteIfExists(file("engine.log").toPath());
-        log("WinPocket 0.3.1 / "+mode+" / "+System.getProperty("os.arch"));
+        log("WinPocket 0.3.2 / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
         probe(dir,"libpc.so","QEMU runtime");
         probe(dir,"libtpm.so","TPM runtime");
         File socket=new File(dir,"tp.sock"),pass=new File(dir,"secret");
@@ -109,9 +110,10 @@ final class Engine {
         Process chip=null,guest=null;
         try{
             status="Starting virtual TPM";
-            log("Opening private TPM socket");
-            chip=start(dir,"libtpm.so",Arrays.asList("socket","--tpm2","--tpmstate","dir="+tpm.getAbsolutePath(),"--ctrl","type=unixio,path="+socket.getAbsolutePath()));
+            log("Opening app-private TPM socket (Android sandbox)");
+            chip=start(dir,"libtpm.so",Arrays.asList("socket","--seccomp","action=none","--tpm2","--tpmstate","dir="+tpm.getAbsolutePath(),"--ctrl","type=unixio,path="+socket.getAbsolutePath()));
             for(int i=0;i<300&&!socket.exists()&&chip.isAlive();i++)Thread.sleep(50);
+            if(socket.exists())Thread.sleep(300);
             if(!socket.exists()||!chip.isAlive())throw failure(chip,"TPM service");
             log("Socket created. Starting QEMU");
             status="Starting local PC";

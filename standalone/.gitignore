@@ -11,3 +11,4 @@ out/
 *.iso
 *.raw
 *.sock
+sys/

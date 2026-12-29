@@ -52,7 +52,7 @@ public class Main extends Activity {
         if(vm==null)vm=new Engine(getFilesDir(),new File(getApplicationInfo().nativeLibraryDir));
         ScrollView scroll=new ScrollView(this);page=column();scroll.addView(page);host.addView(scroll);
         page.setPadding(dp(22),dp(22),dp(18),dp(32));
-        label("ON DEVICE     /     ARM64     •     0.3.1",12,MINT);
+        label("ON DEVICE     /     ARM64     •     0.3.2",12,MINT);
         label("WinPocket Local",32,Color.WHITE);
         label(status.isEmpty()?vm.status:status,16,MINT);
         label("2 cores   /   4 GiB RAM   /   "+getFilesDir().getUsableSpace()/Engine.G+" GiB free",14,0xffbbcadb);
