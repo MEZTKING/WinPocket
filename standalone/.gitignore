@@ -1,0 +1,13 @@
+cache/
+assets/
+trial/
+native/
+out/
+*.class
+*.apk
+*.idsig
+*.jks
+*.p12
+*.iso
+*.raw
+*.sock

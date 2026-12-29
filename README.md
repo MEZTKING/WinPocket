@@ -1,43 +1,25 @@
-# WinPocket for Android
+# WinPocket Local 0.3.0
 
-[Download the signed preview APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket.apk) · [SHA-256](SHA256SUMS) · [Launcher source](assets/WinPocket.sh)
+[Download the standalone ARM64 APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-Local-0.3.0.apk) · [SHA-256](SHA256SUMS) · [Source and build](standalone/) · [Corresponding third-party source archives](standalone/source.lock)
 
-**Experimental 0.2.0.** The app sets up a local x64 virtual PC through Termux and displays it on the phone. The desktop PC can stay off. This is a new installation with a separate disk. There is no automatic copy of your PC, apps, files or Windows licence.
+An experimental on-device x64 PC for Android 10 or later on ARM64. The APK contains QEMU, UEFI firmware, a software TPM and a touchscreen viewer. Your computer can stay off. No Termux, shell commands, root, separate viewer or display password are required. The VM has its own new disk. Microsoft Windows, a licence and your existing desktop files are not included.
 
-## Start here
+## First boot
 
-1. Install the APK and [Termux from F-Droid](https://f-droid.org/packages/com.termux/). Open Termux once and wait for its initial setup.
-2. In WinPocket tap **Prepare and test**. Long-press in Termux, paste the copied command and hit Enter. The long string is the compressed copy of the bundled shell script. The command writes it to ~/.winpocket/launch.sh, installs Debian and its packages, then runs the firmware test. Allow storage access when prompted. Keep Termux running.
-3. Return to WinPocket, tap **Connect to local display** and type the eight-character password shown in Termux. A firmware or PXE screen is expected during this 90-second test. If it times out, tap **Repeat 90-second test** and paste again. Resolve any errors before downloading Windows.
-4. Save the [official Microsoft x64 ISO](https://www.microsoft.com/software-download/windows11) as **Download/Win11.iso** in internal storage. Verify the download with Microsoft's published hash. Leave at least 90 GiB free after the download. Use your own Windows licence. Internet is needed for downloads and may be required by Windows setup.
-5. Tap **Boot installation DVD**, paste in Termux, then connect with the new password. Press **Space** on the first DVD prompt only. If missed, use Esc and the firmware Boot Manager to select the DVD. Install on the 80 GiB virtual disk. Complete Microsoft's setup yourself. Do not start a second VM during reboots.
-6. Shut down inside Windows. For later sessions use **Start installed Windows**, paste and connect. The toolbar scrolls sideways. Use landscape, tap or drag, and use **Type** for printable US keyboard text. The viewer can be disconnected without powering down the VM.
+1. Install **WinPocket Local**. It coexists with the [older Termux edition](TERMUX.md) and uses separate storage. Let any old test finish first.
+2. Tap **Run firmware test**. The app should open the display automatically. TianoCore, a missing hard disk boot entry and PXE are expected on the empty test disk. The test stops after 90 seconds. If no firmware screen appears, open **Read startup log** before proceeding.
+3. Download Microsoft's [Windows 11 x64 ISO](https://www.microsoft.com/software-download/windows11). Verify it using Microsoft's checksum. Save it anywhere accessible to Android's file picker. Keep at least 90 GiB free after the app copies the ISO.
+4. Tap **Choose ISO and boot**. The app checks for optical media, copies the ISO, creates a sparse 80 GiB disk and launches the VM. It cannot verify edition, CPU architecture or authenticity from the optical header. Press **Space** at the first DVD prompt. Use **Boot saved DVD** to retry without copying it again.
+5. Complete Windows Setup on the virtual disk and supply your own licence. Use landscape and scroll the keyboard toolbar sideways. **Type** sends printable US keyboard characters. Let Windows handle its reboots. After a normal Windows shutdown use **Start Windows**.
 
-## What runs where
+## Limitations and recovery
 
-The APK includes the launcher and a loopback-only Java RFB viewer. QEMU, OVMF, swtpm and Debian are downloaded into Termux. The app copies commands for you to run explicitly. No root, external PC, separate viewer, GitHub Actions or public VNC port is needed. The Android INTERNET permission enables the viewer socket. The guest has outbound networking through QEMU user networking. Avoid untrusted apps on the same device. VNC is local and unencrypted.
+This preview has two emulated cores, 4 GiB of guest RAM and basic VGA. Expect slow installation, heat and battery drain. Audio, 3D acceleration and seamless access to host files are unavailable. Windows compatibility, guest networking, Android background survival and vendor-specific process restrictions need device testing.
 
-The guest uses two emulated cores, 4 GiB RAM, standard VGA, USB tablet and a sparse disk that can grow to 80 GiB. Expect very slow installation and high battery use. No accelerated 3D, sound, camera forwarding or desktop performance guarantee. Windows installation, driver support, Android process survival and the OPPO Find X9 Pro have not been verified. This is not a native Windows port.
+Keep the app in the foreground. Disconnecting leaves the VM running. Use **Show desktop** to reconnect. Shut down within Windows before leaving the app. A force stop may corrupt the disk. Local display traffic uses an ephemeral password on loopback. Guest networking uses user-mode NAT. No public VNC port is configured.
 
-## Recovery
+**Use only disposable test data.** The virtual disk, ISO, firmware variables and TPM live in private app storage. Clearing data or uninstalling deletes them. There is no export function in this preview. Builds signed with another key cannot update it in place.
 
-- Connection refused means the VM is offline or still starting. Read the Termux error and retry the viewer. If setup failed, repeat Prepare and test. Check that the Termux package and proot-distro are current.
-- A TPM socket error stops startup. Save the exact error and Android version. Do not delete the TPM directory or firmware variables.
-- If the phone is low on storage or getting too hot, shut down the guest. Keep Termux active while running. Android can kill background processes.
-- Back up the entire ~/.winpocket directory privately after Windows shuts down, including disk.qcow2, nvram.fd and tpm. Keep any BitLocker recovery key separately. Clearing Termux data or uninstalling Termux can destroy your VM. Never publish your backup.
-- The APK uses a disposable preview signing key. A later build signed with a different key requires removing only the WinPocket viewer. Leave Termux installed.
+## Testing
 
-## Build and verification
-
-With JDK 17 or 21, Android SDK build tools (aapt, d8, zipalign, apksigner), zip and the API 32 platform on Linux, put build tools on PATH and run:
-
-```sh
-export ANDROID_JAR="$ANDROID_HOME/platforms/android-32/android.jar"
-bash build.sh
-sha256sum -c SHA256SUMS
-bash test.sh
-```
-
-The build produces out/WinPocket.apk with a temporary preview key by default. For repeat signing set KEYSTORE and STOREPASS privately. The checksum verifies the tracked download, not a fresh build. The test needs qemu-system-x86_64 and a free local port 5907. It checks shell parsing, authentication, frame reception and sending input. It does not install Windows or emulate Android.
-
-Development checks included a Linux QEMU firmware boot and a mock DVD attachment with the TPM omitted because the test environment denied Unix sockets. A complete on-device test is outstanding.
+The APK signature and all packaged libraries and assets were checked. The ARM64 runtime extracted from the APK ran under Linux user-mode emulation, reached UEFI/PXE and accepted an authenticated viewer connection and input. Media validation, missing-disk handling and library mapping were tested separately. The test host denied Unix sockets, so the firmware smoke test omitted the TPM. Neither a complete standalone Android run nor a Windows 11 installation was verified. The older Termux edition reached UEFI on an OPPO Find X9 Pro.

@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+javac -d "$tmp" Engine.java EngineTest.java Rfb.java Smoke.java
+java -cp "$tmp" io.meztking.winpocket.EngineTest "$PWD/native/lib/arm64-v8a"
+if [[ -f out/WinPocket.apk ]]; then
+    apksigner verify out/WinPocket.apk
+    python3 - <<'PY'
+from pathlib import Path
+from zipfile import ZipFile
+with ZipFile('out/WinPocket.apk') as apk:
+    for f in Path("native/lib/arm64-v8a").glob("*.so"):
+        assert apk.read(str(f.relative_to('native')))==f.read_bytes()
+    for f in Path('assets').rglob('*'):
+        if f.is_file():assert apk.read(str(f))==f.read_bytes()
+    print('APK runtime and assets match staging files.')
+PY
+fi
