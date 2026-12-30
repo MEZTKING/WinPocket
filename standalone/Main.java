@@ -93,13 +93,22 @@ public class Main extends Activity {
         label("Xfce desktop   /   x86-64",16,MINT);
         if(start){
             button(page,"Start "+vm.os,true,()->runPC("start",null));
+            if(vm.distro==Provision.UBUNTU){
+                if(vm.file("machine/seed.img").isFile()&&vm.file("machine/login.txt").isFile())
+                    button(page,"Repair & open Ubuntu desktop",false,()->new AlertDialog.Builder(this)
+                        .setTitle("Repair Ubuntu and sign in automatically?")
+                        .setMessage("Use this after Ubuntu has reached a text login. Keeps the disk and password. Re-runs cloud-init, checks DNS and installs Xfce over Wi-Fi or mobile data. If network DNS fails, Ubuntu tries Cloudflare (1.1.1.1). Anyone who can open this VM can use the pocket desktop. Save your work before starting.")
+                        .setNegativeButton("Cancel",null).setPositiveButton("Repair & start",(d,w)->runPC("repair",null)).show());
+                label("Keep Wi-Fi connected. During desktop setup you can ignore the text login. Setup can take hours. If your older installation stays at a console, shut it down and use Repair.",14,0xffbbcadb);
+                return;
+            }
             label("First boot installs Xfce over the internet. A text console can appear while packages install. Wait for the graphical login screen. Open ☰ for the initial login.",14,0xffbbcadb);
         }else{
             label("Download a verified system image, prepare a separate disk, then install Xfce on first boot. Keep WinPocket open and stay connected to Wi-Fi. Setup can take hours.",15,0xffbbcadb);
             button(page,"Download and install "+vm.os,true,()->{
                 if(size==0||vm.base.getUsableSpace()<(size+6)*Engine.G){toast("Free "+(Math.max(16,size)+6)+" GiB or choose a smaller disk.");return;}
                 new AlertDialog.Builder(this).setTitle("Install "+vm.os+"?")
-                    .setMessage("Creates a "+size+" GiB disk. The system image and packages may use several GB of data. WinPocket saves a generated initial password privately on this phone. Other systems stay separate.")
+                    .setMessage("Creates a "+size+" GiB disk. The system image and packages may use several GB of data. WinPocket saves a generated initial password privately on this phone. Other systems stay separate."+(vm.distro==Provision.UBUNTU?" Ubuntu tries Cloudflare DNS if network DNS fails. Automatic sign-in gives anyone who opens this VM access to the pocket desktop.":""))
                     .setNegativeButton("Cancel",null).setPositiveButton("Install",(d,w)->runPC("provision",null)).show();
             });
         }
@@ -114,7 +123,7 @@ public class Main extends Activity {
         if(vm==null)selectSystem(getSharedPreferences("system",0).getBoolean("linux",false));
         ScrollView scroll=new ScrollView(this);page=column();scroll.addView(page);host.addView(scroll);
         page.setPadding(dp(22),dp(22),dp(18),dp(32));
-        label("ON DEVICE     /     ARM64     •     0.11.0",12,MINT);
+        label("ON DEVICE     /     ARM64     •     0.12.0",12,MINT);
         label(vm.os,32,Color.WHITE);
         if(!vm.busy.get())button(page,vm.linux?"Switch to Windows":"Switch to Linux",false,()->{
             selectSystem(!vm.linux);home("");

@@ -158,6 +158,10 @@ final class Engine {
         if(install)validateMedia(file(media));
         File dir=file(test?"test":liveISO?"live":"machine");dir.mkdirs();
         File disk=new File(dir,"system.raw"),vars=new File(dir,"vars.fd"),tpm=new File(dir,"tpm");
+        if(mode.equals("repair")){
+            if(distro!=Provision.UBUNTU||!hasLayout(disk))throw new IOException("Ubuntu disk required");
+            Provision.repair(dir);
+        }
         boolean fresh=answerUsb(mode,disk.exists());
         if(!liveISO&&!disk.exists()){
             if(!install&&!test)throw new IOException("Import the ISO and install the OS first.");
@@ -175,7 +179,7 @@ final class Engine {
             if(!tpm.mkdir())throw new IOException("Cannot initialize TPM folder");
         }
         Files.deleteIfExists(file("engine.log").toPath());
-        log("WinPocket 0.11.0 / "+os+" / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
+        log("WinPocket 0.12.0 / "+os+" / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
         AutoProfile allocation=profile;
         log("Host "+allocation.host);
         log("Guest "+allocation.summary());

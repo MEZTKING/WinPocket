@@ -1,14 +1,20 @@
-# WinPocket Local 0.11.0
+# WinPocket Local 0.12.0
 
-[Download the standalone ARM64 APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-0.11.0.apk) · [SHA-256](SHA256SUMS) · [Source and build](standalone/) · [Corresponding third-party source archives](standalone/SOURCES.md)
+[Download the standalone ARM64 APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-0.12.0.apk) · [SHA-256](SHA256SUMS) · [Source and build](standalone/) · [Corresponding third-party source archives](standalone/SOURCES.md)
 
 An experimental on-device x64 PC for Android 10 or later on ARM64. The APK contains QEMU, UEFI firmware, a software TPM and a touchscreen viewer. Your computer can stay off. No Termux, shell commands, root, separate viewer or display password are required. The VM has its own new disk. Microsoft Windows, a licence and your existing desktop files are not included.
  
+## Ubuntu desktop recovery
+
+For an existing WinPocket Ubuntu 24.04 installation that reached a text login, shut down Ubuntu, update in place, then choose **Repair & open Ubuntu desktop** and **Repair & start**. This refreshes the NoCloud setup volume and runs cloud-init again. Keep the phone online. The installer retries failed package downloads and sets up Xfce with LightDM auto-login as pocket. Anyone with access to the VM can open the desktop. Ubuntu tries Cloudflare DNS if normal resolution fails. New automatic Ubuntu installations include this setup. Debian and manual ISOs are unchanged.
+
+Run test.sh with Python 3 and PyYAML for the simulated recovery tests. A full desktop boot on hardware remains unverified.
+
 ## Fullscreen and networking
 
 Tap Full to hide Android bars and the toolbar. Long-press the menu handle to hide it. Back exits fullscreen. The side menu includes Stretch to fill screen and Guest DNS. Automatic guest DNS uses the active network’s IPv4 DNS servers, refreshed while running. If none are available, use Wi-Fi or explicitly select Cloudflare. Guest DNS queries use regular DNS and may differ from Android Private DNS.
 
-## Updating to 0.11.0
+## Updating to 0.12.0
 
 Shut down your virtual machine, then select **Check for updates**. Accept the download and confirm the Android installer. Keep WinPocket installed to preserve your virtual disks. The .part files are for automatic fallback. For a manual update use the complete APK above.
 

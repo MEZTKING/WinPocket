@@ -84,6 +84,92 @@ final class Provision {
         "systemctl enable lightdm.service\nsystemctl set-default graphical.target\n"+
         "systemctl start lightdm.service\ntouch /var/lib/winpocket-ready\necho 'Desktop installed. Login as pocket.'\n";
     static final String SERVICE="[Unit]\nDescription=WinPocket desktop installation\nAfter=network-online.target cloud-final.service\nWants=network-online.target\nConditionPathExists=!/var/lib/winpocket-ready\n[Service]\nType=oneshot\nExecStart=/usr/local/sbin/winpocket-setup\nTimeoutStartSec=0\nRestart=on-failure\nRestartSec=90\n[Install]\nWantedBy=multi-user.target\n";
+    static final String DESKTOP=
+        "#!/bin/bash\n"+
+        "set -eu\n"+
+        "export DEBIAN_FRONTEND=noninteractive\n"+
+        "exec > >(tee -a /var/log/winpocket.log /dev/tty1) 2>&1\n"+
+        "trap 'echo \"WinPocket \u2022 Desktop setup incomplete. Keep Wi-Fi connected. Retrying automatically.\"' ERR\n"+
+        "id pocket >/dev/null\n"+
+        "if ! test -f /usr/share/xsessions/xfce.desktop || ! test -x /usr/sbin/lightdm || ! test -x /usr/bin/Xorg || ! test -x /usr/bin/lightdm-gtk-greeter || ! test -x /usr/bin/xfce4-terminal; then\n"+
+        "    echo \"WinPocket \u2022 Checking Ubuntu network. No login needed.\"\n"+
+        "    /usr/local/sbin/winpocket-network\n"+
+        "    echo \"WinPocket \u2022 Installing Xfce. Leave this screen open.\"\n"+
+        "    apt=(apt-get -o Acquire::ForceIPv4=true -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o DPkg::Lock::Timeout=300)\n"+
+        "    \"${apt[@]}\" -o APT::Update::Error-Mode=any update\n"+
+        "    dpkg --configure -a\n"+
+        "    \"${apt[@]}\" -y --no-install-recommends install xorg xfce4 lightdm lightdm-gtk-greeter xfce4-terminal dbus-x11 fonts-dejavu-core sudo\n"+
+        "fi\n"+
+        "mkdir -p /etc/lightdm/lightdm.conf.d\n"+
+        "cat >/etc/lightdm/lightdm.conf.d/90-winpocket.conf <<'SEAT'\n"+
+        "[Seat:*]\n"+
+        "greeter-session=lightdm-gtk-greeter\n"+
+        "user-session=xfce\n"+
+        "autologin-user=pocket\n"+
+        "autologin-user-timeout=0\n"+
+        "autologin-session=xfce\n"+
+        "SEAT\n"+
+        "printf '%s\\n' /usr/sbin/lightdm >/etc/X11/default-display-manager\n"+
+        "systemctl enable lightdm.service\n"+
+        "systemctl set-default graphical.target\n"+
+        "echo \"WinPocket \u2022 Opening your Xfce desktop.\"\n"+
+        "systemctl restart lightdm.service\n"+
+        "sleep 5\n"+
+        "systemctl is-active --quiet lightdm.service\n"+
+        "touch /var/lib/winpocket-desktop-v2\n";
+    static final String NETWORK=
+        "#!/bin/bash\n"+
+        "set -eu\n"+
+        "online(){\n"+
+        "    timeout 12 getent ahostsv4 archive.ubuntu.com >/dev/null &&\n"+
+        "    timeout 12 getent ahostsv4 security.ubuntu.com >/dev/null\n"+
+        "}\n"+
+        "online && exit 0\n"+
+        "iface=$(ip -4 route show default | awk 'NR==1 {print $5}')\n"+
+        "if [ -z \"$iface\" ]; then\n"+
+        "    echo \"WinPocket \u2022 Waiting for a network route.\"\n"+
+        "    networkctl reconfigure enp0s3 || true\n"+
+        "    exit 1\n"+
+        "fi\n"+
+        "systemctl start systemd-resolved.service\n"+
+        "for dns in 10.0.2.3 1.1.1.1; do\n"+
+        "    resolvectl dns \"$iface\" \"$dns\"\n"+
+        "    resolvectl domain \"$iface\" '~.'\n"+
+        "    resolvectl flush-caches\n"+
+        "    if online; then\n"+
+        "        echo \"WinPocket \u2022 Ubuntu servers resolved using $dns.\"\n"+
+        "        exit 0\n"+
+        "    fi\n"+
+        "done\n"+
+        "resolvectl revert \"$iface\" || true\n"+
+        "echo \"WinPocket \u2022 Cannot reach Ubuntu servers. Check the phone network or switch Wi-Fi.\"\n"+
+        "exit 1\n";
+    static final String DESKTOP_UNIT=
+        "[Unit]\n"+
+        "Description=WinPocket automatic Xfce setup\n"+
+        "After=network-online.target cloud-final.service winpocket-network.service\n"+
+        "Wants=network-online.target winpocket-network.service\n"+
+        "ConditionPathExists=!/var/lib/winpocket-desktop-v2\n"+
+        "[Service]\n"+
+        "Type=oneshot\n"+
+        "ExecStart=/usr/local/sbin/winpocket-setup\n"+
+        "TimeoutStartSec=0\n"+
+        "Restart=on-failure\n"+
+        "RestartSec=60\n"+
+        "[Install]\n"+
+        "WantedBy=multi-user.target\n";
+    static final String NETWORK_UNIT=
+        "[Unit]\n"+
+        "Description=WinPocket Ubuntu DNS check\n"+
+        "After=network-online.target\n"+
+        "Wants=network-online.target\n"+
+        "[Service]\n"+
+        "Type=oneshot\n"+
+        "ExecStart=/usr/local/sbin/winpocket-network\n"+
+        "TimeoutStartSec=120\n"+
+        "RemainAfterExit=yes\n"+
+        "[Install]\n"+
+        "WantedBy=multi-user.target\n";
     static String encoded(String s){return Base64.getEncoder().encodeToString(s.getBytes(StandardCharsets.UTF_8));}
     static String config(String pass){
         if(!pass.matches("[A-Za-z0-9_-]{16}"))throw new IllegalArgumentException();
@@ -94,8 +180,36 @@ final class Provision {
             "  - path: /etc/systemd/system/winpocket.service\n    permissions: '0644'\n    encoding: b64\n    content: "+encoded(SERVICE)+"\n"+
             "runcmd:\n  - [systemctl, daemon-reload]\n  - [systemctl, enable, winpocket.service]\n  - [systemctl, start, --no-block, winpocket.service]\n";
     }
+    static String cloudFile(String path,String mode,String text){
+        return "  - path: "+path+"\n    permissions: '"+mode+"'\n    encoding: b64\n    content: "+encoded(text)+"\n";
+    }
+    static String ubuntuConfig(String pass){
+        String head;
+        if(pass==null){
+            head="#cloud-config\nusers: []\nssh_deletekeys: false\nssh_pwauth: false\n";
+        }else{
+            String initial=config(pass);
+            head=initial.substring(0,initial.indexOf("write_files:"));
+        }
+        return head+"write_files:\n"+
+            cloudFile("/usr/local/sbin/winpocket-network","0755",NETWORK)+
+            cloudFile("/usr/local/sbin/winpocket-setup","0755",DESKTOP)+
+            cloudFile("/etc/systemd/system/winpocket-network.service","0644",NETWORK_UNIT)+
+            cloudFile("/etc/systemd/system/winpocket.service","0644",DESKTOP_UNIT)+
+            "runcmd:\n  - [rm, -f, /var/lib/winpocket-desktop-v2]\n  - [systemctl, daemon-reload]\n"+
+            "  - [systemctl, enable, winpocket-network.service, winpocket.service]\n"+
+            "  - [systemctl, restart, --no-block, winpocket.service]\n";
+    }
+    static void repair(File dir)throws IOException{
+        Path seed=new File(dir,"seed.img").toPath();
+        require(Files.isRegularFile(seed)&&Files.size(seed)==1474560&&new File(dir,"login.txt").isFile(),"Select a WinPocket Ubuntu installation first.");
+        Path tmp=new File(dir,"seed.tmp").toPath();
+        Files.write(tmp,volume(ubuntuConfig(null)));
+        Files.move(tmp,seed,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);
+    }
     // FAT12 NoCloud volume. Both file names fit one VFAT entry.
-    static byte[] seed(String pass){
+    static byte[] seed(String pass){return volume(config(pass));}
+    static byte[] volume(String config){
         byte[] disk=new byte[1474560];ByteBuffer b=ByteBuffer.wrap(disk).order(ByteOrder.LITTLE_ENDIAN);
         b.put((byte)0xeb).put((byte)60).put((byte)144).put("MSDOS5.0".getBytes(StandardCharsets.US_ASCII));
         b.putShort((short)512).put((byte)1).putShort((short)1).put((byte)2).putShort((short)224).putShort((short)2880).put((byte)240).putShort((short)9).putShort((short)18).putShort((short)2);
@@ -103,7 +217,7 @@ final class Provision {
         b.putShort(510,(short)0xaa55);
         b.position(19*512);b.put("CIDATA     ".getBytes(StandardCharsets.US_ASCII)).put((byte)8);
         int[] fat=new int[128];fat[0]=4080;fat[1]=4095;int cluster=2;
-        String[] data={"instance-id: wp-"+UUID.randomUUID()+"\nlocal-hostname: winpocket\n",config(pass)};
+        String[] data={"instance-id: wp-"+UUID.randomUUID()+"\nlocal-hostname: winpocket\n",config};
         for(int j=0;j<2;j++){
             byte[] bytes=data[j].getBytes(StandardCharsets.UTF_8);
             String name=j==0?"meta-data":"user-data";byte[] alias=(j==0?"META-D~1   ":"USER-D~1   ").getBytes(StandardCharsets.US_ASCII);
@@ -174,7 +288,7 @@ final class Provision {
             require(Engine.hasLayout(raw),"Missing boot partition table");
             try(RandomAccessFile r=new RandomAccessFile(raw,"rw")){r.setLength(gib*Engine.G);r.getFD().sync();}
             String passwd=password();
-            Files.write(new File(stage,"seed.img").toPath(),seed(passwd));
+            Files.write(new File(stage,"seed.img").toPath(),this==UBUNTU?volume(ubuntuConfig(passwd)):seed(passwd));
             Files.write(new File(stage,"login.txt").toPath(),passwd.getBytes(StandardCharsets.US_ASCII));
             progress.report("Starting "+name+" • desktop installation continues inside Linux");
             require(!live.exists()&&stage.renameTo(live),"Cannot activate new disk");
