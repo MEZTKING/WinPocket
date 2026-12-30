@@ -54,7 +54,7 @@ public class Main extends Activity {
         if(vm==null)vm=new Engine(getFilesDir(),new File(getApplicationInfo().nativeLibraryDir));
         ScrollView scroll=new ScrollView(this);page=column();scroll.addView(page);host.addView(scroll);
         page.setPadding(dp(22),dp(22),dp(18),dp(32));
-        label("ON DEVICE     /     ARM64     •     0.5.1",12,MINT);
+        label("ON DEVICE     /     ARM64     •     0.5.2",12,MINT);
         label("WinPocket Local",32,Color.WHITE);
         label(status.isEmpty()?vm.status:status,16,MINT);
         label("2 cores   /   4 GiB RAM   /   "+getFilesDir().getUsableSpace()/Engine.G+" GiB free",14,0xffbbcadb);
@@ -65,6 +65,13 @@ public class Main extends Activity {
             });
         }else if(!vm.busy.get()){
             String action=vm.nextMode();
+            File disk=vm.file("machine/system.raw");
+            long free=getFilesDir().getUsableSpace();
+            int size=Engine.newDiskGiB(getFilesDir().getTotalSpace(),free);
+            label(Build.MODEL+"  /  Android "+Build.VERSION.RELEASE,14,0xffbbcadb);
+            if(disk.exists())label("Existing virtual disk • "+disk.length()/Engine.G+" GiB",15,MINT);
+            else if(size==0)label(Engine.shortage(free)+(vm.file("windows.iso").exists()?"":" Allow extra room for the ISO."),15,0xffffbf86);
+            else label((size==64?"Compact":"Standard")+" • "+size+" GiB virtual disk"+(vm.file("windows.iso").exists()?"":" • Size confirmed after import"),15,MINT);
             boolean choose=action.equals("choose"),start=action.equals("start");
             label(start?"Your virtual disk has data. Booting from disk keeps it in place.":
                 "WinPocket checks the emulator, boots your x64 ISO and sends the DVD key. On a new disk it also supplies partition settings to Windows Setup.",14,0xffbbcadb);
@@ -81,7 +88,7 @@ public class Main extends Activity {
             }
             button(page,"Run firmware test",false,()->runPC("test",null));
             button(page,"Microsoft ISO download",false,()->link("https://www.microsoft.com/software-download/windows11"));
-            label("Use Microsoft’s x64 ISO. Allow 90 GiB free after copying it. Update checks run on launch, at most once per day.",14,0xffbbcadb);
+            label("Use Microsoft’s x64 ISO. A new disk requires at least 70 GiB free after copying it. Update checks run on launch, at most once per day.",14,0xffbbcadb);
         }
         button(page,"USB desktop guide",false,()->link("https://github.com/MEZTKING/WinPocket/tree/main/desktop"));
         button(page,"Diagnostics",false,()->{
@@ -116,6 +123,16 @@ public class Main extends Activity {
     }
     void importMedia(Uri uri)throws IOException{
         File tmp=vm.file("import.part");tmp.delete();
+        boolean fresh=!vm.file("machine/system.raw").exists();
+        long replaced=vm.file("windows.iso").length();
+        long known=-1;
+        try(android.content.res.AssetFileDescriptor fd=getContentResolver().openAssetFileDescriptor(uri,"r")){
+            if(fd!=null)known=fd.getLength();
+        }catch(IOException ignored){}
+        if(known>12*Engine.G||known>=0&&known<3*Engine.G)throw new IOException("Choose a complete Windows 11 x64 ISO (3–12 GiB).");
+        long remaining=getFilesDir().getUsableSpace()-Math.max(known,0);
+        if(fresh&&remaining+replaced<Engine.MIN_FREE)throw new IOException(Engine.shortage(remaining+replaced));
+        if(remaining<2*Engine.G)throw new IOException("Not enough space to copy the ISO.");
         try{
             try(InputStream in=getContentResolver().openInputStream(uri);FileOutputStream out=new FileOutputStream(tmp)){
                 if(in==null)throw new IOException("Cannot read selection");
@@ -130,6 +147,8 @@ public class Main extends Activity {
                 out.getFD().sync();
             }
             Engine.validate(tmp);
+            long after=getFilesDir().getUsableSpace()+replaced;
+            if(fresh&&after<Engine.MIN_FREE)throw new IOException(Engine.shortage(after));
             if(!tmp.renameTo(vm.file("windows.iso")))throw new IOException("Could not save DVD");
         }finally{tmp.delete();}
     }

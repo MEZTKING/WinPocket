@@ -6,6 +6,13 @@ final class EngineTest {
         if(DesktopInput.key(29)!=97||DesktopInput.key(54)!=122||DesktopInput.key(113)!=0xffe3||DesktopInput.key(61)!=0xff09||DesktopInput.key(66)!=0xff0d||DesktopInput.key(4)!=0||DesktopInput.key(142)!=0xffc9)throw new AssertionError("Keyboard mapping");
         if(DesktopInput.buttons(1)!=1||DesktopInput.buttons(2)!=4||DesktopInput.buttons(4)!=2||DesktopInput.buttons(7)!=7||DesktopInput.scroll(-1)!=-1||DesktopInput.scroll(0.1f)!=1||DesktopInput.scroll(42)!=8)throw new AssertionError("Mouse");
         System.out.println("Desktop keyboard and mouse mapping passed.");
+        long g=Engine.G;
+        if(Engine.newDiskGiB(119*g,100*g)!=64||Engine.newDiskGiB(119*g,70*g)!=64||
+           Engine.newDiskGiB(119*g,70*g-1)!=0||Engine.newDiskGiB(225*g,89*g)!=64||
+           Engine.newDiskGiB(225*g,90*g)!=80)throw new AssertionError("Storage profile");
+        if(!Engine.validDisk(64*g,false)||!Engine.validDisk(80*g,false)||Engine.validDisk(64*g-1,false)||
+           !Engine.validDisk(g,true)||Engine.validDisk(64*g,true))throw new AssertionError("Disk protection");
+        System.out.println("Compact storage, free space and existing disk checks passed.");
         int[] taps={0};
         DvdBoot.Tap tap=()->taps[0]++;
         for(String mode:new String[]{"start","test","manual"})

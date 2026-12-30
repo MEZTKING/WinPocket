@@ -9,6 +9,18 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 final class Engine {
     static final long G=1L<<30;
+    static final long MIN_FREE=70*G;
+    static int newDiskGiB(long total,long available){
+        if(available<MIN_FREE)return 0;
+        return total<=128*G||available<90*G?64:80;
+    }
+    static boolean validDisk(long bytes,boolean test){
+        return test?bytes==G:bytes==64*G||bytes==80*G;
+    }
+    static String shortage(long available){
+        long mib=(MIN_FREE-available+1048575)/1048576;
+        return "Free another "+mib+" MiB for setup. Keep 70 GiB free after the ISO copy.";
+    }
     final File base,nativeDir;
     final AtomicBoolean busy=new AtomicBoolean();
     volatile Process pc;
@@ -123,18 +135,21 @@ final class Engine {
         boolean fresh=mode.equals("install")&&!disk.exists();
         if(!disk.exists()){
             if(!install&&!test)throw new IOException("Import the ISO and install Windows first.");
-            if(!test&&base.getUsableSpace()<90*G)throw new IOException("Free 90 GiB after importing the ISO.");
+            long available=base.getUsableSpace();
+            int size=test?1:newDiskGiB(base.getTotalSpace(),available);
+            if(size==0)throw new IOException(shortage(available));
             if(vars.exists()||tpm.exists())throw new IOException("Missing disk. Restore your backup.");
-            try(RandomAccessFile f=new RandomAccessFile(disk,"rw")){f.setLength((test?1:80)*G);}
+            try(RandomAccessFile f=new RandomAccessFile(disk,"rw")){f.setLength(size*G);}
         }
-        if(disk.length()!=(test?1:80)*G)throw new IOException("Unexpected virtual disk size.");
+        if(!validDisk(disk.length(),test))throw new IOException("Unexpected virtual disk size.");
         if(vars.exists()!=tpm.isDirectory())throw new IOException("Missing firmware or TPM state. Restore your backup.");
         if(!vars.exists()){
             Files.copy(file("rom/OVMF_VARS_4M.ms.fd").toPath(),vars.toPath());
             if(!tpm.mkdir())throw new IOException("Cannot initialize TPM folder");
         }
         Files.deleteIfExists(file("engine.log").toPath());
-        log("WinPocket 0.5.1 / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
+        log("WinPocket 0.5.2 / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
+        log("Disk "+disk.length()/G+" GiB, free "+base.getUsableSpace()/G+" GiB");
         probe(dir,"libpc.so","QEMU runtime");
         probe(dir,"libtpm.so","TPM runtime");
         File socket=new File(dir,"tp.sock"),pass=new File(dir,"secret");
