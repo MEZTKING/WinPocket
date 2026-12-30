@@ -10,7 +10,7 @@ import java.util.Arrays;
 
 final class Updater {
     final Main a;
-    UpdateInfo pending;
+
     Updater(Main activity){a=activity;}
     interface Work{Runnable run(AlertDialog dialog)throws Exception;}
     void task(String title,Work work){
@@ -19,7 +19,7 @@ final class Updater {
         new Thread(()->{
             Runnable result;
             try{result=work.run(d);}
-            catch(Exception e){result=()->a.toast("Update failed • "+e.getMessage());}
+            catch(Exception e){result=()->new AlertDialog.Builder(a).setTitle("Update failed").setMessage(e.toString()).setNegativeButton("Close",null).setPositiveButton("Retry",(v,i)->check()).show();}
             Runnable done=result;
             a.runOnUiThread(()->{
                 Main.vm.busy.set(false);
@@ -30,7 +30,7 @@ final class Updater {
     }
     HttpURLConnection open(String path)throws IOException{
         HttpURLConnection c=(HttpURLConnection)new URL(path).openConnection();
-        c.setConnectTimeout(15000);c.setReadTimeout(30000);
+        c.setConnectTimeout(20000);c.setReadTimeout(60000);c.setRequestProperty("Cache-Control","no-cache");
         c.setInstanceFollowRedirects(false);c.setUseCaches(false);
         c.setRequestProperty("Accept-Encoding","identity");
         try{
@@ -43,7 +43,16 @@ final class Updater {
         return a.getPackageManager().getPackageInfo(a.getPackageName(),PackageManager.GET_SIGNING_CERTIFICATES);
     }
     UpdateInfo latest()throws Exception{
-            HttpURLConnection c=open(UpdateInfo.BASE+"update.txt");
+        UpdateInfo info=null;
+        try{info=manifest("update.txt");}catch(IOException ignored){}
+        try{
+            UpdateInfo split=manifest("update-parts.txt");
+            if(info==null||split.code>info.code)return split;
+        }catch(IOException e){if(info==null)throw e;}
+        return info;
+    }
+    UpdateInfo manifest(String path)throws Exception{
+            HttpURLConnection c=open(UpdateInfo.BASE+path+"?check="+System.currentTimeMillis()/60000);
             UpdateInfo info;
             try(InputStream in=c.getInputStream()){
                 ByteArrayOutputStream data=new ByteArrayOutputStream();int b;
@@ -80,20 +89,35 @@ final class Updater {
         task("Checking for updates",d->{
             UpdateInfo info=latest();
             PackageInfo app=installed();
-            if(info.code<=app.getLongVersionCode())return ()->a.toast("WinPocket "+app.versionName+" is up to date");
+            if(info.code<app.getLongVersionCode())return ()->a.toast("GitHub lists "+info.name+" • installed "+app.versionName+" is newer");
+            if(info.code==app.getLongVersionCode())return ()->a.toast("WinPocket "+app.versionName+" is up to date");
             return ()->new AlertDialog.Builder(a).setTitle("WinPocket "+info.name)
                 .setMessage("Installed • "+app.versionName+"\nDownload "+((info.length+1048575)/1048576)+" MiB from GitHub? Android will ask before installing.")
                 .setPositiveButton("Download",(v,i)->download(info)).setNegativeButton("Later",null).show();
         });
     }
+    InputStream stream(String url)throws IOException{
+        HttpURLConnection conn=open(url);
+        try{
+            return new FilterInputStream(conn.getInputStream()){
+                public void close()throws IOException{try{super.close();}finally{conn.disconnect();}}
+            };
+        }catch(IOException e){conn.disconnect();throw e;}
+    }
     void download(UpdateInfo info){
         task("Downloading "+info.name,d->{
             File temp=File.createTempFile("download",".apk",a.getCacheDir());
             try{
-                HttpURLConnection c=open(info.url());
-                try(InputStream in=c.getInputStream();FileOutputStream out=new FileOutputStream(temp)){
-                    info.copy(in,out,n->a.runOnUiThread(()->d.setMessage(n==100?"Verifying APK…":n+"% downloaded")));
-                }finally{c.disconnect();}
+                try{
+                    try(InputStream in=stream(info.url());FileOutputStream out=new FileOutputStream(temp)){
+                        info.copy(in,out,n->a.runOnUiThread(()->d.setMessage(n==100?"Verifying APK…":n+"% downloaded")));
+                    }
+                }catch(IOException first){
+                    try(InputStream in=new UpdateStream(info.length,index->stream(info.url()+".part"+index));
+                        FileOutputStream out=new FileOutputStream(temp)){
+                        info.copy(in,out,n->a.runOnUiThread(()->d.setMessage(n==100?"Verifying APK…":"Backup download • "+n+"%")));
+                    }catch(IOException second){throw new IOException(first.getMessage()+" • backup: "+second.getMessage());}
+                }
                 PackageInfo app=installed(),candidate=a.getPackageManager().getPackageArchiveInfo(temp.getPath(),PackageManager.GET_SIGNING_CERTIFICATES);
                 if(candidate==null||candidate.signingInfo==null||app.signingInfo==null||
                    !info.accepts(app.getLongVersionCode(),candidate.getLongVersionCode(),app.packageName,
@@ -102,7 +126,7 @@ final class Updater {
                 if(!temp.renameTo(UpdateFile.apk(a)))throw new IOException("Cannot stage update");
             }finally{temp.delete();}
             return ()->{
-                pending=info;
+
                 if(a.getPackageManager().canRequestPackageInstalls())resumeInstall();
                 else new AlertDialog.Builder(a).setTitle("Allow WinPocket updates")
                     .setMessage("Android requires permission to install this verified update. Allow this source, then return to WinPocket.")
@@ -114,13 +138,13 @@ final class Updater {
         });
     }
     void resumeInstall(){
-        if(pending==null)return;
-        pending=null;
+
         if(Main.vm.busy.get()||!UpdateFile.apk(a).isFile()){a.toast("Check again after shutdown");return;}
         if(!a.getPackageManager().canRequestPackageInstalls()){a.toast("Installation permission declined");return;}
         try{
             Intent i=new Intent(Intent.ACTION_VIEW).setDataAndType(UpdateFile.URI,UpdateFile.MIME)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            i.setClipData(ClipData.newRawUri("WinPocket update",UpdateFile.URI));
             a.startActivity(i);
         }catch(Exception e){a.toast("Could not open the Android installer");}
     }

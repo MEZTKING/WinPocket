@@ -6,7 +6,7 @@ mkdir -p out
 python3 setup.py
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
-javac -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$temp" Rfb.java Main.java Engine.java DvdBoot.java DesktopInput.java UpdateInfo.java UpdateFile.java Updater.java
+javac -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$temp" Rfb.java Main.java Engine.java Provision.java Storage.java Touch.java Archive.java AutoProfile.java DvdBoot.java DesktopInput.java UpdateInfo.java UpdateStream.java UpdateFile.java Updater.java
 d8 --min-api 29 --lib "$ANDROID_JAR" --output "$temp" "$temp"/io/meztking/winpocket/*.class
 aapt package -f -M AndroidManifest.xml -I "$ANDROID_JAR" -S res -A assets -F "$temp/app.apk"
 (cd "$temp" && zip -q app.apk classes.dex)

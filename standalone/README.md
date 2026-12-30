@@ -1,4 +1,4 @@
-# WinPocket 0.5.2 • Android build
+# WinPocket 0.10.1 • Android build
 
 Use Linux with JDK 21, Python 3, curl, dpkg-deb, readelf, zip, Android SDK platform 32 and Android build tools providing aapt, d8, zipalign and apksigner. Work from this directory.
 
@@ -27,3 +27,7 @@ sha256sum downloads/*.apk >SHA256SUMS
 ```
 
 Publish the APK before or together with update.txt. The updater fetches this file over HTTPS only on request. The fields are version code, version name, byte count and SHA-256. It accepts a newer version only after checking the download and matching the installed package and signing certificate. A private content provider shares only the staged APK with Android's installer. A denied permission or dismissed confirmation leaves the current installation in place.
+
+### Backup download
+
+To support a second download route, split the same signed APK into 4 MiB pieces named with sequential suffixes .part0, .part1, etc. Publish a matching update-parts.txt alongside these pieces. The updater chooses the higher version from the two manifests and verifies the assembled APK against the complete hash, package, version and signer. Always publish the full APK before updating update.txt for older clients.

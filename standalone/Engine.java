@@ -15,7 +15,7 @@ final class Engine {
         return total<=128*G||available<90*G?64:80;
     }
     static boolean validDisk(long bytes,boolean test){
-        return test?bytes==G:bytes==64*G||bytes==80*G;
+        return test?bytes==G:bytes>=16*G&&bytes<=256*G&&bytes%(8*G)==0;
     }
     static String shortage(long available){
         long mib=(MIN_FREE-available+1048575)/1048576;
@@ -29,7 +29,25 @@ final class Engine {
     volatile int port;
     volatile boolean test;
     volatile String status="Ready";
-    Engine(File root,File nativeDir){base=root;this.nativeDir=nativeDir;}
+    final boolean linux;
+    final Provision distro;
+    final String os,media;
+    Engine(File root,File nativeDir){this(root,nativeDir,false);}
+    Engine(File root,File nativeDir,boolean linux){this(root,nativeDir,linux,null);}
+    Engine(File root,File nativeDir,boolean linux,Provision distro){
+        this.distro=distro;
+        this.linux=linux;this.nativeDir=nativeDir;os=distro!=null?distro.name:linux?"Linux":"Windows";
+        base=distro!=null?new File(root,"guest-"+distro.id):linux?new File(root,"linux"):root;
+        media=linux?"linux.iso":"windows.iso";
+    }
+    int defaultSize(long free){
+        return linux?(free>=30*G?24:free>=22*G?16:0):newDiskGiB(base.getTotalSpace(),free);
+    }
+    long minFree(){return linux?22*G:MIN_FREE;}
+    String needSpace(long free){return linux?"Keep 22 GiB free after ISO import for installation, or use live mode.":shortage(free);}
+    boolean answerUsb(String mode,boolean exists){return !linux&&mode.equals("install")&&!exists;}
+    DvdBoot helper(String mode){return new DvdBoot(linux?"manual":mode,DvdBoot.now());}
+    void validateMedia(File f)throws IOException{validate(f,linux);}
     boolean live(){Process p=pc;return p!=null&&p.isAlive();}
     File file(String name){return new File(base,name);}
     void link()throws Exception{
@@ -83,7 +101,11 @@ final class Engine {
         env.put("LC_ALL","C");
         try{return pb.start();}catch(IOException e){log(binary+" launch error "+e);throw e;}
     }
-    static void validate(File iso)throws IOException{
+    static void validate(File iso)throws IOException{validate(iso,false);}
+    static void validate(File iso,boolean linux)throws IOException{
+        if(linux){
+            if(iso.length()<1048576||iso.length()>12*G)throw new IOException("Choose a UEFI x86-64 Linux ISO (1 MiB to 12 GiB).");
+        }else
         if(iso.length()<3*G||iso.length()>12*G)throw new IOException("Select the complete Windows 11 x64 ISO (3–12 GiB).");
         try(RandomAccessFile r=new RandomAccessFile(iso,"r")){
             for(int i=16;i<64;i++){
@@ -103,7 +125,7 @@ final class Engine {
     }
     String nextMode(){
         if(hasLayout(file("machine/system.raw")))return "start";
-        return file("windows.iso").isFile()?"install":"choose";
+        return file(media).isFile()?"install":"choose";
     }
     void monitor(Process guest,DvdBoot boot){
         new Thread(()->{
@@ -126,29 +148,36 @@ final class Engine {
             }catch(IOException ignored){boot.cancel();}
         },"qmp-reader").start();
     }
+    volatile int requestedGiB;
+    volatile AutoProfile profile=new AutoProfile(2,4096,"Compatibility","Default");
     void boot(String mode,Runnable ready)throws Exception{
         test=mode.equals("test");
-        boolean install=mode.equals("install")||mode.equals("manual");
-        if(install)validate(file("windows.iso"));
-        File dir=file(test?"test":"machine");dir.mkdirs();
+        boolean liveISO=linux&&mode.equals("live");
+        boolean install=liveISO||mode.equals("install")||mode.equals("manual");
+        if(install)validateMedia(file(media));
+        File dir=file(test?"test":liveISO?"live":"machine");dir.mkdirs();
         File disk=new File(dir,"system.raw"),vars=new File(dir,"vars.fd"),tpm=new File(dir,"tpm");
-        boolean fresh=mode.equals("install")&&!disk.exists();
-        if(!disk.exists()){
-            if(!install&&!test)throw new IOException("Import the ISO and install Windows first.");
+        boolean fresh=answerUsb(mode,disk.exists());
+        if(!liveISO&&!disk.exists()){
+            if(!install&&!test)throw new IOException("Import the ISO and install the OS first.");
             long available=base.getUsableSpace();
-            int size=test?1:newDiskGiB(base.getTotalSpace(),available);
-            if(size==0)throw new IOException(shortage(available));
+            int size=test?1:requestedGiB>0?requestedGiB:defaultSize(available);
+            if(!test&&size>0&&(!validDisk(size*G,false)||available<(size+6)*G))throw new IOException("New disk needs "+(size+6)+" GiB free after ISO import. Choose a smaller disk.");
+            if(size==0)throw new IOException(needSpace(available));
             if(vars.exists()||tpm.exists())throw new IOException("Missing disk. Restore your backup.");
             try(RandomAccessFile f=new RandomAccessFile(disk,"rw")){f.setLength(size*G);}
         }
-        if(!validDisk(disk.length(),test))throw new IOException("Unexpected virtual disk size.");
+        if(!liveISO&&(!validDisk(disk.length(),test)||(!linux&&!test&&disk.length()<64*G)))throw new IOException("Unexpected virtual disk size.");
         if(vars.exists()!=tpm.isDirectory())throw new IOException("Missing firmware or TPM state. Restore your backup.");
         if(!vars.exists()){
-            Files.copy(file("rom/OVMF_VARS_4M.ms.fd").toPath(),vars.toPath());
+            Files.copy(file(linux?"rom/OVMF_VARS_4M.fd":"rom/OVMF_VARS_4M.ms.fd").toPath(),vars.toPath());
             if(!tpm.mkdir())throw new IOException("Cannot initialize TPM folder");
         }
         Files.deleteIfExists(file("engine.log").toPath());
-        log("WinPocket 0.5.2 / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
+        log("WinPocket 0.10.1 / "+os+" / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
+        AutoProfile allocation=profile;
+        log("Host "+allocation.host);
+        log("Guest "+allocation.summary());
         log("Disk "+disk.length()/G+" GiB, free "+base.getUsableSpace()/G+" GiB");
         probe(dir,"libpc.so","QEMU runtime");
         probe(dir,"libtpm.so","TPM runtime");
@@ -169,22 +198,27 @@ final class Engine {
             log("Socket created. Starting QEMU");
             status="Starting local PC";
             List<String> args=new ArrayList<>(Arrays.asList("-L",file("rom").getPath(),"-machine","q35,smm=on",
-                "-accel","tcg,thread=multi","-cpu","max","-smp","2,cores=2","-m","4096",
+                "-accel","tcg,thread=multi","-cpu","max","-smp",allocation.smp(),"-m",Integer.toString(allocation.ram),
                 "-global","driver=cfi.pflash01,property=secure,value=on",
                 "-drive","if=pflash,unit=0,format=raw,readonly=on,file="+file("rom/OVMF_CODE_4M.ms.fd"),
                 "-drive","if=pflash,unit=1,format=raw,file=vars.fd",
                 "-chardev","socket,id=tp,path="+socket.getAbsolutePath(),"-tpmdev","emulator,id=tpm0,chardev=tp",
-                "-device","tpm-tis,tpmdev=tpm0","-drive","file=system.raw,format=raw,index=0,media=disk",
+                "-device","tpm-tis,tpmdev=tpm0",
                 "-device","qemu-xhci","-device","usb-tablet","-vga","std","-netdev","user,id=lan","-device","e1000e,netdev=lan,romfile=","-device","usb-kbd",
                 "-display","none","-object","secret,id=localpass,file=secret",
                 "-vnc","127.0.0.1:"+(port-5900)+",password-secret=localpass","-qmp","stdio","-serial","none"));
-            if(install)Collections.addAll(args,"-drive","file="+file("windows.iso")+",media=cdrom,readonly=on,format=raw,index=2","-boot","once=d,menu=off");
+            if(!liveISO)Collections.addAll(args,"-drive","file=system.raw,format=raw,index=0,media=disk,discard=unmap,detect-zeroes=unmap");
+            if(distro!=null&&!test&&!liveISO&&!install&&new File(dir,"seed.img").isFile()){
+                Collections.addAll(args,"-drive","if=none,id=seed,format=raw,readonly=on,file=seed.img","-device","usb-storage,drive=seed,removable=on");
+                log("NoCloud setup volume attached");
+            }
+            if(install)Collections.addAll(args,"-drive","file="+file(media)+",media=cdrom,readonly=on,format=raw,index=2","-boot","once=d,menu=off");
             if(fresh){
                 Collections.addAll(args,"-drive","if=none,id=answer,format=raw,readonly=on,file="+file("setup.img"),
                     "-device","usb-storage,drive=answer,removable=on");
                 log("New disk • Windows Setup answer USB attached");
             }
-            dvd=new DvdBoot(mode,DvdBoot.now());
+            dvd=helper(mode);
             guest=start(dir,"libpc.so",args);pc=guest;
             monitor(guest,dvd);
             boolean listening=false;
@@ -207,8 +241,8 @@ final class Engine {
             status=test?"Test ended. A TianoCore or PXE screen means firmware started.":"PC stopped";
         }finally{
             dvd.cancel();
-            if(guest!=null&&guest.isAlive())guest.destroy();
-            if(chip!=null&&chip.isAlive())chip.destroy();
+            if(guest!=null&&guest.isAlive()){guest.destroyForcibly();guest.waitFor();}
+            if(chip!=null&&chip.isAlive()){chip.destroy();if(!chip.waitFor(5,TimeUnit.SECONDS)){chip.destroyForcibly();chip.waitFor();}}
             pc=null;pass.delete();socket.delete();
         }
     }

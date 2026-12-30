@@ -26,7 +26,7 @@ def elf(path,name=None):
 elf(usr/'bin/qemu-system-x86_64','libpc.so')
 elf(usr/'bin/swtpm','libtpm.so')
 (assets/'map.txt').write_text(''.join(f'{k} {v}\n' for k,v in aliases.items()))
-for f in ['OVMF_CODE_4M.ms.fd','OVMF_VARS_4M.ms.fd']:
+for f in ['OVMF_CODE_4M.ms.fd','OVMF_VARS_4M.ms.fd','OVMF_VARS_4M.fd']:
     copy(root/'usr/share/OVMF'/f,assets/'rom'/f)
 for f in ['vgabios-stdvga.bin','kvmvapic.bin','efi-e1000e.rom','keymaps/en-us']:
     copy(usr/'share/qemu'/f,assets/'rom'/f)
