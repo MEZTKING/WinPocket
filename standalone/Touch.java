@@ -1,5 +1,6 @@
 package io.meztking.winpocket;
 final class Touch {
+    static float scale(float pos,int view,int guest){return pos*guest/Math.max(1,view);}
     static int clamp(int x,int max){return Math.max(0,Math.min(max-1,x));}
     static int key(String s){
         String[] names={"Esc","Tab","Enter","Space","⌫","Del","←","↑","→","↓","Home","End","PgUp","PgDn","Ins","Caps","Win","Ctrl","Alt","Shift"};

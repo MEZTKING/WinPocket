@@ -6,6 +6,14 @@ import java.nio.file.*;
 class MobileTest{
     static void ok(boolean b){if(!b)throw new AssertionError();}
     public static void main(String[] args)throws Exception{
+        for(int[] resolution:new int[][]{{2400,1080,1280,800},{1080,2400,1024,768},{705,1536,1920,1080}}){
+            for(int axis=0;axis<2;axis++){
+                int view=resolution[axis],guest=resolution[axis+2];
+                ok(Touch.scale(0,view,guest)==0&&Touch.scale(view/2f,view,guest)==guest/2f);
+                ok(Touch.scale(view-0.1f,view,guest)<guest&&Touch.scale(view-0.1f,view,guest)>=guest-1);
+            }
+        }
+        System.out.println("Portrait and landscape stretched pointer mapping passed");
         ok(Touch.key("F12")==0xffc9&&Touch.key("Esc")==0xff1b&&Touch.key("F1")==0xffbe);
         ok(Arrays.equals(Touch.chord(6,Touch.key("Del")),new int[]{0xffe3,0xffe9,0xffff}));
         ok(Touch.clamp(-2,20)==0&&Touch.clamp(90,20)==19);

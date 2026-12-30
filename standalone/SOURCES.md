@@ -1,6 +1,6 @@
 # WinPocket 0.3.2 runtime sources
 
-The Android executables and dependency libraries are unmodified Termux main ARM64 packages. The APK contains the package notices under assets/notices. See binary.lock for the package versions, hashes and download URLs and components.json for the installed file mapping. The Android linker and core libraries are supplied by the device.
+The Android executables and dependency libraries are derived from Termux main ARM64 packages. The build script resolver.py replaces the fixed Termux resolver path in libslirp with ./resolv.conf in the private virtual machine directory. The APK contains the package notices under assets/notices. See binary.lock for the package versions, hashes and download URLs and components.json for the installed file mapping. The Android linker and core libraries are supplied by the device.
 
 - QEMU 11.1.4 source https://download.qemu.org/qemu-11.1.4.tar.xz
 - swtpm 0.10.2 source https://github.com/stefanberger/swtpm/releases/tag/v0.10.2

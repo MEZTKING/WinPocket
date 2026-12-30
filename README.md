@@ -1,10 +1,14 @@
-# WinPocket Local 0.10.1
+# WinPocket Local 0.11.0
 
-[Download the standalone ARM64 APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-0.10.1.apk) · [SHA-256](SHA256SUMS) · [Source and build](standalone/) · [Corresponding third-party source archives](standalone/SOURCES.md)
+[Download the standalone ARM64 APK](https://github.com/MEZTKING/WinPocket/raw/main/downloads/WinPocket-0.11.0.apk) · [SHA-256](SHA256SUMS) · [Source and build](standalone/) · [Corresponding third-party source archives](standalone/SOURCES.md)
 
 An experimental on-device x64 PC for Android 10 or later on ARM64. The APK contains QEMU, UEFI firmware, a software TPM and a touchscreen viewer. Your computer can stay off. No Termux, shell commands, root, separate viewer or display password are required. The VM has its own new disk. Microsoft Windows, a licence and your existing desktop files are not included.
  
-## Updating to 0.10.1
+## Fullscreen and networking
+
+Tap Full to hide Android bars and the toolbar. Long-press the menu handle to hide it. Back exits fullscreen. The side menu includes Stretch to fill screen and Guest DNS. Automatic guest DNS uses the active network’s IPv4 DNS servers, refreshed while running. If none are available, use Wi-Fi or explicitly select Cloudflare. Guest DNS queries use regular DNS and may differ from Android Private DNS.
+
+## Updating to 0.11.0
 
 Shut down your virtual machine, then select **Check for updates**. Accept the download and confirm the Android installer. Keep WinPocket installed to preserve your virtual disks. The .part files are for automatic fallback. For a manual update use the complete APK above.
 

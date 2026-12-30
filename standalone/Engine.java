@@ -148,6 +148,7 @@ final class Engine {
             }catch(IOException ignored){boot.cancel();}
         },"qmp-reader").start();
     }
+    volatile Resolver.Provider resolver=()->"";
     volatile int requestedGiB;
     volatile AutoProfile profile=new AutoProfile(2,4096,"Compatibility","Default");
     void boot(String mode,Runnable ready)throws Exception{
@@ -174,7 +175,7 @@ final class Engine {
             if(!tpm.mkdir())throw new IOException("Cannot initialize TPM folder");
         }
         Files.deleteIfExists(file("engine.log").toPath());
-        log("WinPocket 0.10.1 / "+os+" / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
+        log("WinPocket 0.11.0 / "+os+" / "+mode+" / "+System.getProperty("os.arch")+" / Bionic");
         AutoProfile allocation=profile;
         log("Host "+allocation.host);
         log("Guest "+allocation.summary());
@@ -219,6 +220,9 @@ final class Engine {
                 log("New disk • Windows Setup answer USB attached");
             }
             dvd=helper(mode);
+            String dns=resolver.current();
+            Resolver.write(dir,dns);
+            log(dns.isEmpty()?"No IPv4 DNS • open Guest DNS":"Guest DNS configured");
             guest=start(dir,"libpc.so",args);pc=guest;
             monitor(guest,dvd);
             boolean listening=false;
@@ -235,7 +239,10 @@ final class Engine {
             status=test?"Firmware test • 90 seconds":"Running";
             ready.run();
             if(test&&!guest.waitFor(90,TimeUnit.SECONDS)){power();if(!guest.waitFor(5,TimeUnit.SECONDS))guest.destroy();}
-            int exit=guest.waitFor();
+            while(!guest.waitFor(8,TimeUnit.SECONDS)){
+                try{Resolver.write(dir,resolver.current());}catch(IOException ignored){}
+            }
+            int exit=guest.exitValue();
             log("QEMU exit "+reason(exit));
             if(exit!=0)throw new IOException("PC exited with code "+reason(exit));
             status=test?"Test ended. A TianoCore or PXE screen means firmware started.":"PC stopped";

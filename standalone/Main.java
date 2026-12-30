@@ -24,6 +24,7 @@ public class Main extends Activity {
         FrameLayout root=new FrameLayout(this);
         root.setBackgroundColor(BG);
         root.setOnApplyWindowInsetsListener((v,i)->{
+            if(fullscreen){v.setPadding(0,0,0,0);return i;}
             v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;
         });
         setContentView(root);host=root;home("");
@@ -113,7 +114,7 @@ public class Main extends Activity {
         if(vm==null)selectSystem(getSharedPreferences("system",0).getBoolean("linux",false));
         ScrollView scroll=new ScrollView(this);page=column();scroll.addView(page);host.addView(scroll);
         page.setPadding(dp(22),dp(22),dp(18),dp(32));
-        label("ON DEVICE     /     ARM64     •     0.10.1",12,MINT);
+        label("ON DEVICE     /     ARM64     •     0.11.0",12,MINT);
         label(vm.os,32,Color.WHITE);
         if(!vm.busy.get())button(page,vm.linux?"Switch to Windows":"Switch to Linux",false,()->{
             selectSystem(!vm.linux);home("");
@@ -159,6 +160,7 @@ public class Main extends Activity {
             label(vm.linux?"Live changes disappear at shutdown. To keep files, boot the installer with the Linux disk and finish installation. After shutdown, select Start Linux.":"Keep this screen open. Windows may ask for your language, edition, licence or account. Setup can take hours.",14,0xffbbcadb);
             }
             label("Tools",18,Color.WHITE);
+            button(page,dnsConfig().isEmpty()?"Guest DNS • no IPv4 server":"Guest DNS",false,this::dnsOptions);
             button(page,"CPU and RAM",false,this::settings);
             button(page,"Virtual storage • resize or compact",false,this::storage);
             if((start||vm.linux)&&vm.file(vm.media).isFile())button(page,"Remove saved installer",false,()->new AlertDialog.Builder(this)
@@ -392,7 +394,7 @@ public class Main extends Activity {
                         });
                     }finally{transferring=false;}
                 }
-                vm.profile=detect();
+                vm.resolver=this::dnsConfig;vm.profile=detect();
                 vm.boot(mode,()->runOnUiThread(()->{if(!isDestroyed()&&vm.live()&&session==null)viewer(vm.password);}));
             }catch(Exception e){vm.status=e.toString()+" • Open diagnostics";}
             finally{
@@ -573,15 +575,21 @@ public class Main extends Activity {
     }
     public void onWindowFocusChanged(boolean focus){
         super.onWindowFocusChanged(focus);
-        if(!focus)releaseInput();
+        if(!focus)releaseInput();else if(fullscreen)systemBars(true);
     }
     boolean pointer(ImageView display,MotionEvent e,boolean physical){
         if(display.getDrawable()==null)return false;
         int action=e.getActionMasked();
         if(action==MotionEvent.ACTION_HOVER_EXIT)return true;
-        Matrix m=new Matrix();if(!display.getImageMatrix().invert(m))return false;
-        float[] p={e.getX(),e.getY()};m.mapPoints(p);
         int w=display.getDrawable().getIntrinsicWidth(),h=display.getDrawable().getIntrinsicHeight();
+        float[] p={e.getX(),e.getY()};
+        if(stretch){
+            p[0]=Touch.scale(p[0],display.getWidth(),w);
+            p[1]=Touch.scale(p[1],display.getHeight(),h);
+        }else{
+            Matrix m=new Matrix();if(!display.getImageMatrix().invert(m))return false;
+            m.mapPoints(p);
+        }
         if(heldMask==0&&(p[0]<0||p[1]<0||p[0]>=w||p[1]>=h))return true;
         int x=cursorX=Math.max(0,Math.min(w-1,(int)p[0]));
         int y=cursorY=Math.max(0,Math.min(h-1,(int)p[1]));
@@ -631,6 +639,58 @@ public class Main extends Activity {
                 }).start();
             }).show();
     }
+    String dnsConfig(){
+        boolean manual=prefs().getBoolean("cloudflare",false);
+        java.util.List<java.net.InetAddress> addresses=java.util.Collections.emptyList();
+        try{
+            android.net.ConnectivityManager cm=getSystemService(android.net.ConnectivityManager.class);
+            android.net.Network n=cm.getActiveNetwork();
+            android.net.LinkProperties lp=n==null?null:cm.getLinkProperties(n);
+            if(lp!=null)addresses=lp.getDnsServers();
+        }catch(RuntimeException ignored){}
+        return Resolver.config(addresses,manual);
+    }
+    void dnsOptions(){
+        boolean manual=prefs().getBoolean("cloudflare",false);
+        String label=dnsConfig().isEmpty()?"No IPv4 resolver detected. Connect to Wi-Fi or choose Cloudflare.":"A resolver is configured.";
+        new AlertDialog.Builder(this).setTitle("Guest DNS")
+            .setMessage(label+"\n\nAutomatic uses the active network’s IPv4 DNS. Cloudflare sends guest lookups to 1.1.1.1 instead. Guest DNS uses standard DNS and can differ from Android Private DNS. This setting only affects this VM. Changes apply within 10 seconds.")
+            .setNeutralButton("Cancel",null).setPositiveButton(manual?"Use automatic":"Use Cloudflare",(d,w)->{
+                prefs().edit().putBoolean("cloudflare",!manual).apply();
+                toast(manual?"Using network DNS":"Using Cloudflare for guest DNS");
+            }).show();
+    }
+    boolean fullscreen,stretch;
+    ImageView desktop;
+    View toolbar,menuHandle;
+    void systemBars(boolean hide){
+        Window w=getWindow();
+        if(Build.VERSION.SDK_INT>=30){
+            WindowInsetsController c=w.getInsetsController();
+            if(c!=null){
+                c.setSystemBarsBehavior(hide?WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE:WindowInsetsController.BEHAVIOR_SHOW_BARS_BY_SWIPE);
+                if(hide)c.hide(WindowInsets.Type.systemBars());else c.show(WindowInsets.Type.systemBars());
+            }
+        }else w.getDecorView().setSystemUiVisibility(hide?
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY|View.SYSTEM_UI_FLAG_FULLSCREEN|View.SYSTEM_UI_FLAG_HIDE_NAVIGATION|
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION:View.SYSTEM_UI_FLAG_VISIBLE);
+        if(host!=null)host.requestApplyInsets();
+    }
+    void full(boolean enable){
+        fullscreen=enable;
+        prefs().edit().putBoolean("fullscreen",enable).apply();
+        if(enable){
+            keyboard.setVisibility(View.GONE);mods=0;
+            toast("Back exits fullscreen • long-press ☰ to hide it");
+        }
+        toolbar.setVisibility(enable||hideKeys?View.GONE:View.VISIBLE);
+        menuHandle.setVisibility(View.VISIBLE);
+        menuHandle.setAlpha(enable?0.55f:1f);
+        systemBars(enable);
+    }
+    void picture(){
+        desktop.setScaleType(stretch?ImageView.ScaleType.FIT_XY:ImageView.ScaleType.FIT_CENTER);
+    }
     void panelRow(View row){
         closePanel();
         Dialog d=new Dialog(this,android.R.style.Theme_Material_NoActionBar);
@@ -639,6 +699,12 @@ public class Main extends Activity {
         LinearLayout list=column();list.setPadding(dp(16),dp(32),dp(16),dp(36));list.setBackgroundColor(BG);
         scroll.addView(list);d.setContentView(scroll);
         button(list,"Back to desktop",true,this::closePanel);
+        option(list,fullscreen?"Exit fullscreen":"Fullscreen",()->full(!fullscreen));
+        option(list,stretch?"Keep desktop proportions":"Stretch to fill screen",()->{
+            stretch=!stretch;prefs().edit().putBoolean("stretch",stretch).apply();picture();
+        });
+        if(fullscreen)option(list,"Hide menu • Back to exit",()->menuHandle.setVisibility(View.GONE));
+        option(list,"Guest DNS",this::dnsOptions);
         section(list,"VIRTUAL PC");
         if(vm.distro!=null&&vm.file("machine/login.txt").isFile())option(list,"Initial Linux login",this::login);
         option(list,vm.linux?"Super key":"Windows Start",()->tap(0xffeb));
@@ -651,7 +717,7 @@ public class Main extends Activity {
         else option(list,"Shut down "+vm.os,()->powerDialog("Request shutdown","Send the power button request to the guest? Save your work first. The installer may ignore it. Wait for the PC to stop.","system_powerdown"));
         section(list,"DISPLAY");
         option(list,"Toggle on-screen keyboard",this::toggleKeys);
-        option(list,hideKeys?"Show keyboard toolbar":"Hide keyboard toolbar",()->{hideKeys=!hideKeys;row.setVisibility(hideKeys?View.GONE:View.VISIBLE);});
+        option(list,row.getVisibility()==View.VISIBLE?"Hide keyboard toolbar":"Show keyboard toolbar",()->{hideKeys=row.getVisibility()==View.VISIBLE;row.setVisibility(hideKeys?View.GONE:View.VISIBLE);});
         option(list,"Type text",()->{vm.dvd.cancel();type();});
         option(list,"Landscape",()->setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE));
         option(list,"Follow phone rotation",()->setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED));
@@ -691,7 +757,7 @@ public class Main extends Activity {
     }
     void viewer(String pass){
         host.removeAllViews();LinearLayout view=column();host.addView(view);
-        ImageView display=new ImageView(this);display.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        ImageView display=new ImageView(this);desktop=display;stretch=prefs().getBoolean("stretch",false);picture();
         display.setKeepScreenOn(true);
         FrameLayout surface=new FrameLayout(this);
         surface.addView(display,new FrameLayout.LayoutParams(-1,-1));
@@ -708,7 +774,11 @@ public class Main extends Activity {
         gear.setOnClickListener(v->panelRow(bar));surface.addView(gear,edgeParams);
         keyboard=column();keyboard.setVisibility(View.GONE);view.addView(keyboard,new LinearLayout.LayoutParams(-1,-2));
         pad=prefs().getBoolean("pad",false);
+        toolbar=bar;menuHandle=gear;
+        gear.setOnLongClickListener(v->{if(!fullscreen)return false;v.setVisibility(View.GONE);toast("Back exits fullscreen");return true;});
         button(keys,"Keys",true,this::toggleKeys);
+        button(keys,"Full",false,()->full(!fullscreen));
+        if(prefs().getBoolean("fullscreen",false))full(true);
         button(keys,pad?"Touchpad":"Touch",false,()->{
             drag=false;mouse(0);pad=!pad;prefs().edit().putBoolean("pad",pad).apply();
             ((Button)keys.getChildAt(1)).setText(pad?"Touchpad":"Touch");
@@ -757,7 +827,7 @@ public class Main extends Activity {
         }).start();
     }
     Bitmap frame;
-    void disconnect(){closePanel();releaseInput();Rfb old=session;session=null;frame=null;if(old!=null)try{old.close();}catch(IOException ignored){}}
-    public void onBackPressed(){if(session!=null&&keyboard!=null&&keyboard.getVisibility()==View.VISIBLE)toggleKeys();else if(session!=null)home("Disconnected. The VM is still running.");else super.onBackPressed();}
+    void disconnect(){if(fullscreen){fullscreen=false;systemBars(false);}closePanel();releaseInput();Rfb old=session;session=null;frame=null;if(old!=null)try{old.close();}catch(IOException ignored){}}
+    public void onBackPressed(){if(session!=null&&keyboard!=null&&keyboard.getVisibility()==View.VISIBLE)toggleKeys();else if(fullscreen)full(false);else if(session!=null)home("Disconnected. The VM is still running.");else super.onBackPressed();}
     protected void onDestroy(){disconnect();input.shutdownNow();super.onDestroy();}
 }

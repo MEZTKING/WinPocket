@@ -4,9 +4,10 @@ cd "$(dirname "$0")"
 : "${ANDROID_JAR:?Set ANDROID_JAR to the Android 32 platform android.jar}"
 mkdir -p out
 python3 setup.py
+python3 resolver.py
 temp=$(mktemp -d)
 trap 'rm -rf "$temp"' EXIT
-javac -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$temp" Rfb.java Main.java Engine.java Provision.java Storage.java Touch.java Archive.java AutoProfile.java DvdBoot.java DesktopInput.java UpdateInfo.java UpdateStream.java UpdateFile.java Updater.java
+javac -source 8 -target 8 -classpath "$ANDROID_JAR" -d "$temp" Rfb.java Main.java Engine.java Resolver.java Provision.java Storage.java Touch.java Archive.java AutoProfile.java DvdBoot.java DesktopInput.java UpdateInfo.java UpdateStream.java UpdateFile.java Updater.java
 d8 --min-api 29 --lib "$ANDROID_JAR" --output "$temp" "$temp"/io/meztking/winpocket/*.class
 aapt package -f -M AndroidManifest.xml -I "$ANDROID_JAR" -S res -A assets -F "$temp/app.apk"
 (cd "$temp" && zip -q app.apk classes.dex)

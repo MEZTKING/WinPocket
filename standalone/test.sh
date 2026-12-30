@@ -3,7 +3,8 @@ set -euo pipefail
 cd "$(dirname "$0")"
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-javac -d "$tmp" Engine.java Provision.java Storage.java Touch.java MobileTest.java Archive.java AutoProfile.java ProfileTest.java TransferTest.java DvdBoot.java DesktopInput.java UpdateInfo.java UpdateStream.java UpdateTest.java EngineTest.java Rfb.java Smoke.java
+javac -d "$tmp" Engine.java Resolver.java ResolverTest.java Provision.java Storage.java Touch.java MobileTest.java Archive.java AutoProfile.java ProfileTest.java TransferTest.java DvdBoot.java DesktopInput.java UpdateInfo.java UpdateStream.java UpdateTest.java EngineTest.java Rfb.java Smoke.java
+java -cp "$tmp" io.meztking.winpocket.ResolverTest
 java -cp "$tmp" io.meztking.winpocket.ProfileTest
 java -cp "$tmp" io.meztking.winpocket.MobileTest
 java -cp "$tmp" io.meztking.winpocket.TransferTest ${TPM_SAMPLE:+"$TPM_SAMPLE"}
